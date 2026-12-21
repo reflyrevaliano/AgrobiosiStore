@@ -24,6 +24,7 @@ export default function AppLayout() {
       <Stack.Screen name="device-location" options={{ title: 'GPS Lokasi Lahan' }} />
       <Stack.Screen name="device-camera" options={{ title: 'Kamera Tanaman' }} />
       <Stack.Screen name="device-document" options={{ title: 'Dokumen Pertanian' }} />
+      <Stack.Screen name="notifications" options={{ title: 'Pusat Notifikasi' }} />
     </Stack>
     </CartProvider>
   );

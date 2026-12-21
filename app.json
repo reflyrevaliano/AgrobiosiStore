@@ -21,8 +21,10 @@
           "cameraPermission": "Izinkan AgrobioStore menggunakan kamera untuk dokumentasi lahan dan kondisi tanaman."
         }
       ],
-      "expo-document-picker"
+      "expo-document-picker",
+      "expo-notifications"
     ],
+    "owner": "revaliano",
     "experiments": {
       "typedRoutes": true
     },
