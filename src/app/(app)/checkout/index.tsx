@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { formatRupiah } from '@/constants/products';
@@ -6,14 +6,21 @@ import { COLORS, styles } from '@/constants/styles';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { createOrder } from '@/services/orderService';
+import { triggerLightHaptic, triggerSuccessHaptic } from '@/services/deviceFeedbackService';
 
 export default function CheckoutScreen() {
-  const { items, totalPrice, totalItems, clearCart } = useCart();
+  const { items, totalPrice, totalItems, clearCart, savedFieldAddress } = useCart();
   const { user } = useAuth();
   const [buyerName, setBuyerName] = useState(String(user?.user_metadata?.callsign ?? ''));
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(savedFieldAddress);
   const [paymentMethod, setPaymentMethod] = useState<'Transfer bank' | 'COD (simulasi)'>('Transfer bank');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (savedFieldAddress && !address.trim()) {
+      setAddress(savedFieldAddress);
+    }
+  }, [savedFieldAddress, address]);
 
   const submitOrder = async () => {
     if (!buyerName.trim() || !address.trim()) {
@@ -43,6 +50,7 @@ export default function CheckoutScreen() {
         totalAmount: totalPrice,
       });
 
+      await triggerSuccessHaptic();
       Alert.alert(
         'Pesanan tersimpan',
         `Pesanan #${order.id.slice(0, 8).toUpperCase()} berhasil disimpan ke database cloud.`,
@@ -83,7 +91,17 @@ export default function CheckoutScreen() {
       <View style={styles.panel}>
         <Text style={{ color: COLORS.text, fontWeight: '800', marginBottom: 8 }}>Nama penerima</Text>
         <TextInput value={buyerName} onChangeText={setBuyerName} placeholder="Masukkan nama" placeholderTextColor="#87938A" style={styles.search} />
-        <Text style={{ color: COLORS.text, fontWeight: '800', marginBottom: 8 }}>Alamat pengiriman</Text>
+        <View style={[styles.row, { marginBottom: 8 }]}>
+          <Text style={{ color: COLORS.text, fontWeight: '800' }}>Alamat pengiriman</Text>
+          <Pressable
+            onPress={() => {
+              void triggerLightHaptic();
+              router.push('/device-location');
+            }}
+          >
+            <Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 12 }}>📍 Ambil dari GPS</Text>
+          </Pressable>
+        </View>
         <TextInput value={address} onChangeText={setAddress} placeholder="Desa/kecamatan/kota" placeholderTextColor="#87938A" multiline numberOfLines={3} textAlignVertical="top" style={[styles.search, { minHeight: 85 }]} />
         <Text style={{ color: COLORS.text, fontWeight: '800', marginBottom: 8 }}>Metode pembayaran</Text>
         {(['Transfer bank', 'COD (simulasi)'] as const).map(method => (

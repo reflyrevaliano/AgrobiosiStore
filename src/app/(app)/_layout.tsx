@@ -20,6 +20,10 @@ export default function AppLayout() {
       <Stack.Screen name="weather" options={{ title: 'Info Cuaca Pertanian' }} />
       <Stack.Screen name="katalog-database" options={{ title: "Katalog Database" }} />
       <Stack.Screen name="secure-vault" options={{ title: 'Demo Secure Storage' }} />
+      <Stack.Screen name="device-hub" options={{ title: 'Perangkat & Lahan' }} />
+      <Stack.Screen name="device-location" options={{ title: 'GPS Lokasi Lahan' }} />
+      <Stack.Screen name="device-camera" options={{ title: 'Kamera Tanaman' }} />
+      <Stack.Screen name="device-document" options={{ title: 'Dokumen Pertanian' }} />
     </Stack>
     </CartProvider>
   );

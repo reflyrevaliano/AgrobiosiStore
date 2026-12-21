@@ -13,6 +13,8 @@ interface CartContextValue {
   clearCart: () => void;
   totalItems: number;
   totalPrice: number;
+  savedFieldAddress: string;
+  setSavedFieldAddress: (address: string) => void;
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
@@ -38,6 +40,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [savedFieldAddress, setSavedFieldAddress] = useState('');
 
   // Pulihkan keranjang akun sebelum menampilkan halaman toko.
   useEffect(() => {
@@ -85,7 +88,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const clearCart = useCallback(() => updateCart(() => []), [updateCart]);
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const value = useMemo(() => ({ items, addItem, removeItem, changeQuantity, clearCart, totalItems, totalPrice }), [items, addItem, removeItem, changeQuantity, clearCart, totalItems, totalPrice]);
+  const value = useMemo(
+    () => ({
+      items,
+      addItem,
+      removeItem,
+      changeQuantity,
+      clearCart,
+      totalItems,
+      totalPrice,
+      savedFieldAddress,
+      setSavedFieldAddress,
+    }),
+    [items, addItem, removeItem, changeQuantity, clearCart, totalItems, totalPrice, savedFieldAddress]
+  );
 
   if (!storageKey || loadedKey !== storageKey) {
     return (
