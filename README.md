@@ -1,56 +1,40 @@
-# Welcome to your Expo app 👋
+# AgrobioStore — Demo Modul 1–6 (Pemrograman Mobile)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Aplikasi toko digital penyedia kebutuhan pertanian biosistem (*Benih, Pupuk, Alat, Biosistem*) berbasis **Expo SDK 58 + Expo Router + TypeScript**.
 
-## Get started
+## Ringkasan Fitur Per Modul
 
-1. Install dependencies
+- **Modul 1 (Sintaks & UI Dasar)**: Katalog produk (`src/constants/products.ts`), TypeScript interfaces (`src/types/`), dan external styling (`src/constants/styles.ts`).
+- **Modul 2 (State, Hooks & Navigasi)**: `AuthContext`, `CartContext`, `NotificationContext`, pencarian/filter produk, serta Expo Router (`(auth)`, `(app)`, dynamic route `products/[id].tsx`, `cart.tsx`, `checkout/index.tsx`).
+- **Modul 3 (Async & API Call)**: Info Cuaca Pertanian (`src/app/(app)/weather.tsx` + `src/services/weatherService.ts`) menggunakan Open-Meteo API dengan `Promise` (`resolve`, `reject`, `.then`, `async/await`).
+- **Modul 4 (Database, Auth & RLS)**: Supabase Auth + `expo-secure-store` (`src/lib/supabase.ts`, `secure-vault.tsx`), Route Guard (`<Stack.Protected>`), serta CRUD & RLS (`orders`, `missions`, `katalog-database.tsx`).
+- **Modul 5 (Native Device Access)**:
+  - `expo-location` (`src/app/(app)/device-location.tsx`) — GPS lokasi lahan & pengisian alamat checkout otomatis.
+  - `expo-camera` (`src/app/(app)/device-camera.tsx`) — Kamera dokumentasi tanaman dengan toggle depan/belakang & ambil foto.
+  - `expo-document-picker` (`src/app/(app)/device-document.tsx`) — Pemilih file dokumen & bukti pembayaran.
+  - Library tambahan: `expo-haptics` & `expo-network` (`src/services/deviceFeedbackService.ts`, `src/app/(app)/device-hub.tsx`).
+  - Dokumentasi 7 halaman: `docs/DOKUMENTASI_ALUR_LOGIKA_MODUL5.pdf`.
+- **Modul 6 (Push Notification)**:
+  - Notifikasi lokal instan, tertunda, alarm harian (`DAILY`), dan pembatalan ID spesifik (`cancelScheduledNotificationAsync`) di `src/services/notificationService.ts` & `src/app/(app)/notifications.tsx`.
+  - Pendaftaran `ExponentPushToken` dengan validasi perangkat fisik (`Device.isDevice`), Android Notification Channel (`AndroidImportance.MAX`), izin notifikasi, dan salin clipboard (`expo-clipboard`).
+  - Penerima notifikasi & perutean dalam aplikasi (`routeToMissionScreen`) pada `src/app/_layout.tsx` untuk kondisi *Foreground*, *Background*, dan *Cold-Start*.
 
-   ```bash
-   npm install
+## Cara Menjalankan
+
+1. Instal dependensi:
+   ```powershell
+   npm.cmd install
    ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
+2. *(Opsional)* Salin `.env.example` menjadi `.env` dan isi URL + Anon Key Supabase untuk mengaktifkan login & database cloud. Jika belum ada `.env`, tersedia tombol **Mode Preview Lokal** pada layar login.
+3. Hubungkan EAS `projectId` agar `ExponentPushToken` aktif:
+   ```powershell
+   npx.cmd eas-cli init
    ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+4. Jalankan Expo Go:
+   ```powershell
+   npx.cmd expo start --go -c
+   ```
+5. Uji Remote Push melalui `https://expo.dev/notifications` dengan menyalin token dari `/notifications` dan mengirim Data JSON misalnya:
+   ```json
+   {"screen": "/weather", "topic": "Prakiraan Cuaca Lahan"}
+   ```

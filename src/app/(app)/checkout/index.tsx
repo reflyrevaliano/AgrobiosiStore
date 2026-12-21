@@ -7,6 +7,10 @@ import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { createOrder } from '@/services/orderService';
 import { triggerLightHaptic, triggerSuccessHaptic } from '@/services/deviceFeedbackService';
+import {
+  ensureNotificationChannelAndPermission,
+  scheduleDelayedAgroNotification,
+} from '@/services/notificationService';
 
 export default function CheckoutScreen() {
   const { items, totalPrice, totalItems, clearCart, savedFieldAddress } = useCart();
@@ -50,6 +54,15 @@ export default function CheckoutScreen() {
         totalAmount: totalPrice,
       });
 
+      const perm = await ensureNotificationChannelAndPermission();
+      if (perm.granted) {
+        await scheduleDelayedAgroNotification(
+          `Pesanan #${order.id.slice(0, 8).toUpperCase()} Diproses 🌿`,
+          `Pesanan ${totalItems} item senilai ${formatRupiah(totalPrice)} sedang disiapkan oleh AgrobioStore.`,
+          5,
+          { screen: '/', orderId: order.id }
+        );
+      }
       await triggerSuccessHaptic();
       Alert.alert(
         'Pesanan tersimpan',

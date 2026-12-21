@@ -14,6 +14,11 @@ import { useAuth } from '@/context/AuthContext';
 import { getMyOrders, updateMyOrderStatus, deleteMyOrder } from '@/services/orderService';
 import { getMyMissions, createMission, updateMyMissionStatus, deleteMyMission } from '@/services/missionService';
 import { triggerLightHaptic, triggerSuccessHaptic } from '@/services/deviceFeedbackService';
+import {
+  cancelSpecificScheduledNotification,
+  ensureNotificationChannelAndPermission,
+  scheduleDelayedAgroNotification,
+} from '@/services/notificationService';
 
 const CATEGORIES: Array<'Semua' | ProductCategory> = ['Semua', 'Benih', 'Pupuk', 'Alat', 'Biosistem'];
 
@@ -27,6 +32,7 @@ export default function HomeScreen() {
   const [missionsLoading, setMissionsLoading] = useState(true);
   const [missionsError, setMissionsError] = useState('');
   const [missionActionId, setMissionActionId] = useState<string | null>(null);
+  const [missionNotifMap, setMissionNotifMap] = useState<Record<string, string>>({});
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [ordersError, setOrdersError] = useState('');
@@ -126,6 +132,17 @@ export default function HomeScreen() {
     try {
       const saved = await createMission(user.id, cleanTitle, 100);
       setMissions(current => current.map(item => item.id === temporaryId ? saved : item));
+      const perm = await ensureNotificationChannelAndPermission();
+      if (perm.granted) {
+        const scheduledId = await scheduleDelayedAgroNotification(
+          'Pengingat Agenda Pertanian 🌿',
+          `Jangan lupa selesaikan misi: ${cleanTitle}`,
+          1800,
+          { screen: '/', missionId: saved.id }
+        );
+        setMissionNotifMap(prev => ({ ...prev, [saved.id]: scheduledId }));
+      }
+      await triggerSuccessHaptic();
     } catch (requestError: unknown) {
       setMissions(current => current.filter(item => item.id !== temporaryId));
       setMissionTitle(cleanTitle);
@@ -145,6 +162,15 @@ export default function HomeScreen() {
     try {
       const updated = await updateMyMissionStatus(mission.id, user.id, nextStatus);
       setMissions(current => current.map(item => item.id === mission.id ? updated : item));
+      if (nextStatus === 'completed' && missionNotifMap[mission.id]) {
+        await cancelSpecificScheduledNotification(missionNotifMap[mission.id]);
+        setMissionNotifMap(prev => {
+          const copy = { ...prev };
+          delete copy[mission.id];
+          return copy;
+        });
+      }
+      await triggerLightHaptic();
     } catch (requestError: unknown) {
       setMissions(previousMissions);
       Alert.alert('Misi gagal diperbarui', requestError instanceof Error ? requestError.message : 'Silakan coba lagi.');
@@ -382,6 +408,27 @@ const handleDeleteMission = (mission: MissionRecord) => {
             <Text style={[styles.secondaryButtonText, { fontSize: 12 }]}>📄 Dokumen</Text>
           </Pressable>
         </View>
+      </View>
+
+      <View style={[styles.panel, { marginTop: 0, marginBottom: 18 }]}>
+        <View style={styles.row}>
+          <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>🔔 Pusat Notifikasi &amp; Push</Text>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>MODUL 6 · PUSH</Text>
+          </View>
+        </View>
+        <Text style={[styles.muted, { marginTop: 6 }]}>
+          Jadwalkan pengingat perawatan harian, batalkan jadwal spesifik, daftarkan ExponentPushToken, dan uji deep linking notifikasi.
+        </Text>
+        <Pressable
+          onPress={() => {
+            void triggerLightHaptic();
+            router.push('/notifications');
+          }}
+          style={styles.primaryButton}
+        >
+          <Text style={styles.primaryButtonText}>Buka Pusat Notifikasi</Text>
+        </Pressable>
       </View>
 
       <View style={styles.panel}>
