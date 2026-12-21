@@ -13,6 +13,7 @@ import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { getMyOrders, updateMyOrderStatus, deleteMyOrder } from '@/services/orderService';
 import { getMyMissions, createMission, updateMyMissionStatus, deleteMyMission } from '@/services/missionService';
+import { triggerLightHaptic, triggerSuccessHaptic } from '@/services/deviceFeedbackService';
 
 const CATEGORIES: Array<'Semua' | ProductCategory> = ['Semua', 'Benih', 'Pupuk', 'Alat', 'Biosistem'];
 
@@ -96,6 +97,7 @@ export default function HomeScreen() {
     const product = PRODUCTS.find(item => item.id === id);
     if (!product) return;
     addItem(product);
+    void triggerSuccessHaptic();
     Alert.alert('Berhasil ditambahkan', `${product.name} masuk ke keranjang.`);
   };
 
@@ -322,12 +324,64 @@ const handleDeleteMission = (mission: MissionRecord) => {
       <View style={[styles.panel, { marginTop: 0, marginBottom: 18 }]}>
         <View style={styles.row}>
           <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>🌦️ Info Cuaca Pertanian</Text>
-          <Text style={{ color: COLORS.green, fontSize: 10, fontWeight: '800' }}>API EKSTERNAL</Text>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>API EKSTERNAL</Text>
+          </View>
         </View>
         <Text style={[styles.muted, { marginTop: 6 }]}>Lihat suhu, kelembapan, angin, dan peluang hujan di wilayah Malang melalui data cuaca online.</Text>
         <Pressable onPress={() => router.push('/weather')} style={styles.primaryButton}>
           <Text style={styles.primaryButtonText}>Lihat informasi cuaca</Text>
         </Pressable>
+      </View>
+
+      <View style={[styles.panel, { marginTop: 0, marginBottom: 18 }]}>
+        <View style={styles.row}>
+          <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>🧰 Perangkat & Lahan</Text>
+          <View style={styles.badgePill}>
+            <Text style={styles.badgePillText}>DEVICE ACCESS</Text>
+          </View>
+        </View>
+        <Text style={[styles.muted, { marginTop: 6 }]}>
+          Gunakan GPS lokasi lahan, kamera dokumentasi tanaman, pemilih dokumen, serta cek jaringan & haptic perangkat.
+        </Text>
+        <Pressable
+          onPress={() => {
+            void triggerLightHaptic();
+            router.push('/device-hub');
+          }}
+          style={styles.primaryButton}
+        >
+          <Text style={styles.primaryButtonText}>Buka Pusat Perangkat & Lahan</Text>
+        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <Pressable
+            onPress={() => {
+              void triggerLightHaptic();
+              router.push('/device-location');
+            }}
+            style={[styles.secondaryButton, { flex: 1, marginTop: 0, paddingVertical: 10, paddingHorizontal: 8 }]}
+          >
+            <Text style={[styles.secondaryButtonText, { fontSize: 12 }]}>📍 GPS</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void triggerLightHaptic();
+              router.push('/device-camera');
+            }}
+            style={[styles.secondaryButton, { flex: 1, marginTop: 0, paddingVertical: 10, paddingHorizontal: 8 }]}
+          >
+            <Text style={[styles.secondaryButtonText, { fontSize: 12 }]}>📷 Kamera</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void triggerLightHaptic();
+              router.push('/device-document');
+            }}
+            style={[styles.secondaryButton, { flex: 1, marginTop: 0, paddingVertical: 10, paddingHorizontal: 8 }]}
+          >
+            <Text style={[styles.secondaryButtonText, { fontSize: 12 }]}>📄 Dokumen</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.panel}>

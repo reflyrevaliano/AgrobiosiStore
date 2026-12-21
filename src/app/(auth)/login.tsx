@@ -4,9 +4,11 @@ import {
   ScrollView, Text, TextInput, View,
 } from 'react-native';
 import { COLORS } from '@/constants/styles';
+import { useAuth } from '@/context/AuthContext';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 export default function LoginScreen() {
+  const { enterPreviewMode } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [callsign, setCallsign] = useState('');
@@ -86,12 +88,12 @@ export default function LoginScreen() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: COLORS.cream }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 22 }} keyboardShouldPersistTaps="handled">
         <View style={{ backgroundColor: COLORS.greenDark, borderRadius: 24, padding: 23, marginBottom: 18 }}>
-          <Text style={{ color: '#CDE8D3', fontSize: 12, fontWeight: '800', letterSpacing: 1 }}>AGROBIOSTORE</Text>
+          <Text style={{ color: '#BFE4CA', fontSize: 12, fontWeight: '800', letterSpacing: 1 }}>AGROBIOSTORE</Text>
           <Text style={{ color: COLORS.white, fontSize: 27, fontWeight: '900', marginTop: 10 }}>
             {isRegistering ? 'Buat akun petani' : 'Selamat datang kembali'}
           </Text>
-          <Text style={{ color: '#E4F1E6', fontSize: 13, lineHeight: 20, marginTop: 8 }}>
-            {isRegistering ? 'Daftarkan akun untuk menyimpan dan memantau pesanan pertanian.' : 'Masuk untuk membuka katalog dan data pesanan pribadi Anda.'}
+          <Text style={{ color: '#E1F0E5', fontSize: 13, lineHeight: 20, marginTop: 8 }}>
+            {isRegistering ? 'Daftarkan akun untuk menyimpan dan memantau pesanan pertanian.' : 'Masuk untuk membuka katalog, fitur perangkat lapangan, dan notifikasi.'}
           </Text>
         </View>
 
@@ -128,7 +130,7 @@ export default function LoginScreen() {
           />
 
           {errorMessage ? (
-            <View style={{ backgroundColor: '#FFF0EE', borderRadius: 10, padding: 11, marginBottom: 12 }}>
+            <View style={{ backgroundColor: COLORS.redLight, borderRadius: 10, padding: 11, marginBottom: 12 }}>
               <Text style={{ color: COLORS.red, fontSize: 12, lineHeight: 18 }}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -139,10 +141,16 @@ export default function LoginScreen() {
           ) : null}
 
           {!isSupabaseConfigured ? (
-            <View style={{ backgroundColor: '#FFF7E8', borderRadius: 10, padding: 11, marginBottom: 12 }}>
+            <View style={{ backgroundColor: COLORS.goldLight, borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#F3DFBA' }}>
               <Text style={{ color: '#80551F', fontSize: 12, lineHeight: 18 }}>
-                Koneksi cloud belum aktif. Salin .env.example menjadi .env, lalu masukkan URL dan anon/publishable key dari project Supabase Anda.
+                Koneksi cloud Supabase belum aktif (.env belum dibuat). Isi URL dan anon key pada .env untuk mengaktifkan login cloud, atau gunakan mode preview lokal di bawah untuk demo fitur Modul 5 & 6.
               </Text>
+              <Pressable
+                onPress={enterPreviewMode}
+                style={{ backgroundColor: COLORS.orange, borderRadius: 10, paddingVertical: 11, alignItems: 'center', marginTop: 10 }}
+              >
+                <Text style={{ color: COLORS.white, fontWeight: '800', fontSize: 13 }}>Masuk Mode Preview Lokal (Tanpa .env)</Text>
+              </Pressable>
             </View>
           ) : null}
 

@@ -8,7 +8,20 @@
     "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Izinkan AgrobioStore mengakses lokasi lahan Anda untuk membantu pengisian alamat pengiriman."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Izinkan AgrobioStore menggunakan kamera untuk dokumentasi lahan dan kondisi tanaman."
+        }
+      ],
+      "expo-document-picker"
     ],
     "experiments": {
       "typedRoutes": true
