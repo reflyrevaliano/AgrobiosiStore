@@ -8,7 +8,7 @@ export async function triggerLightHaptic(): Promise<void> {
   try {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   } catch {
-    // Abaikan bila perangkat tidak mendukung haptic motor.
+    // Abaikan jika perangkat tidak mendukung getar.
   }
 }
 
@@ -17,7 +17,7 @@ export async function triggerSuccessHaptic(): Promise<void> {
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   } catch {
-    // Abaikan bila perangkat tidak mendukung haptic motor.
+    // Abaikan jika perangkat tidak mendukung getar.
   }
 }
 
@@ -26,7 +26,7 @@ export async function triggerWarningHaptic(): Promise<void> {
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
   } catch {
-    // Abaikan bila perangkat tidak mendukung haptic motor.
+    // Abaikan jika perangkat tidak mendukung getar.
   }
 }
 

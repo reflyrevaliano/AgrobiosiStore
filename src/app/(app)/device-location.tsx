@@ -1,26 +1,3 @@
-/*
-==================================================
-TABLE OF CONTENTS
-1.1 IMPORTS SECTION
-1.2 EXPORT DEFAULT FUNCTION
-    2.1 STATE SECTION
-    2.2 FUNCTION SECTION
-    2.3 MAIN RENDER SECTION
-        3.1 MAIN VIEW COMPONENT
-        4.1 PAGE TITLE
-        4.2 GET LOCATION BUTTON
-        4.3 LOCATION RESULTS (IF ANY)
-            5.1 LOCATION RESULTS MAIN VIEW COMPONENT
-                6.1 LATITUDE
-                6.2 LONGITUDE
-                6.3 ACCURACY
-                6.4 REVERSE GEOCODE ADDRESS
-                6.5 SAVE TO CHECKOUT BUTTON
-1.3 STYLESHEET SECTION
-==================================================
-*/
-
-// 1.1 IMPORTS SECTION
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -29,16 +6,13 @@ import { COLORS, styles } from '@/constants/styles';
 import { useCart } from '@/context/CartContext';
 import { triggerLightHaptic, triggerSuccessHaptic, triggerWarningHaptic } from '@/services/deviceFeedbackService';
 
-// 1.2 EXPORT DEFAULT FUNCTION
 export default function DeviceLocationScreen() {
-  // 2.1 STATE SECTION
   const { setSavedFieldAddress } = useCart();
   const [location, setLocation] = useState<Location.LocationObject | null>(null);
   const [resolvedAddress, setResolvedAddress] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [errorText, setErrorText] = useState<string>('');
 
-  // 2.2 FUNCTION SECTION
   async function getLocation() {
     setErrorText('');
     setLoading(true);
@@ -48,7 +22,7 @@ export default function DeviceLocationScreen() {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== Location.PermissionStatus.GRANTED) {
         await triggerWarningHaptic();
-        setErrorText('Izin akses lokasi ditolak oleh pengguna.');
+        setErrorText('Izin akses lokasi belum diizinkan.');
         Alert.alert('Izin Ditolak', 'Aktifkan izin lokasi agar koordinat lahan dapat dibaca.');
         return;
       }

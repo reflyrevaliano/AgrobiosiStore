@@ -17,7 +17,7 @@ export default function CheckoutScreen() {
   const { user } = useAuth();
   const [buyerName, setBuyerName] = useState(String(user?.user_metadata?.callsign ?? ''));
   const [address, setAddress] = useState(savedFieldAddress);
-  const [paymentMethod, setPaymentMethod] = useState<'Transfer bank' | 'COD (simulasi)'>('Transfer bank');
+  const [paymentMethod, setPaymentMethod] = useState<'Transfer bank' | 'Bayar di Tempat (COD)'>('Transfer bank');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -54,14 +54,18 @@ export default function CheckoutScreen() {
         totalAmount: totalPrice,
       });
 
-      const perm = await ensureNotificationChannelAndPermission();
-      if (perm.granted) {
-        await scheduleDelayedAgroNotification(
-          `Pesanan #${order.id.slice(0, 8).toUpperCase()} Diproses 🌿`,
-          `Pesanan ${totalItems} item senilai ${formatRupiah(totalPrice)} sedang disiapkan oleh AgrobioStore.`,
-          5,
-          { screen: '/', orderId: order.id }
-        );
+      try {
+        const perm = await ensureNotificationChannelAndPermission();
+        if (perm.granted) {
+          await scheduleDelayedAgroNotification(
+            `Pesanan #${order.id.slice(0, 8).toUpperCase()} Diproses 🌿`,
+            `Pesanan ${totalItems} item senilai ${formatRupiah(totalPrice)} sedang disiapkan oleh AgrobioStore.`,
+            5,
+            { screen: '/', orderId: order.id }
+          );
+        }
+      } catch (notifError) {
+        console.warn('Pengingat pesanan gagal dijadwalkan:', notifError);
       }
       await triggerSuccessHaptic();
       Alert.alert(
@@ -117,7 +121,7 @@ export default function CheckoutScreen() {
         </View>
         <TextInput value={address} onChangeText={setAddress} placeholder="Desa/kecamatan/kota" placeholderTextColor="#87938A" multiline numberOfLines={3} textAlignVertical="top" style={[styles.search, { minHeight: 85 }]} />
         <Text style={{ color: COLORS.text, fontWeight: '800', marginBottom: 8 }}>Metode pembayaran</Text>
-        {(['Transfer bank', 'COD (simulasi)'] as const).map(method => (
+        {(['Transfer bank', 'Bayar di Tempat (COD)'] as const).map(method => (
           <Pressable key={method} onPress={() => setPaymentMethod(method)} style={[styles.row, { padding: 12, borderRadius: 11, borderWidth: 1, borderColor: paymentMethod === method ? COLORS.green : COLORS.border, marginBottom: 8, backgroundColor: paymentMethod === method ? '#F0F7F1' : COLORS.white }]}>
             <Text style={{ color: COLORS.text }}>{method}</Text>
             <Text style={{ color: COLORS.green, fontWeight: '800' }}>{paymentMethod === method ? '●' : '○'}</Text>
@@ -130,9 +134,9 @@ export default function CheckoutScreen() {
         <Text style={{ color: COLORS.greenDark, fontWeight: '800', fontSize: 18 }}>Total: {formatRupiah(totalPrice)}</Text>
       </View>
       <Pressable disabled={submitting} onPress={() => void submitOrder()} style={[styles.primaryButton, { opacity: submitting ? 0.65 : 1 }]}>
-        {submitting ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Simpan pesanan ke Supabase</Text>}
+        {submitting ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Buat Pesanan Sekarang</Text>}
       </Pressable>
-      <Text style={styles.footerNote}>Pembayaran tetap simulasi. Data pesanan tersimpan di database cloud, tetapi aplikasi tidak memproses transaksi keuangan nyata.</Text>
+      <Text style={styles.footerNote}>Pesanan akan tercatat pada riwayat akun Anda untuk segera diproses.</Text>
     </ScrollView>
   );
 }

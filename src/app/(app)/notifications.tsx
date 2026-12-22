@@ -11,7 +11,11 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { COLORS, styles } from '@/constants/styles';
 import { useNotificationCenter } from '@/context/NotificationContext';
-import { triggerLightHaptic, triggerSuccessHaptic, triggerWarningHaptic } from '@/services/deviceFeedbackService';
+import {
+  triggerLightHaptic,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from '@/services/deviceFeedbackService';
 import {
   cancelSpecificScheduledNotification,
   ensureNotificationChannelAndPermission,
@@ -26,131 +30,243 @@ import type { ScheduledNotificationItem } from '@/types/notification';
 const DAILY_PRESETS = [
   { label: '07:00 Pagi', hour: 7, minute: 0 },
   { label: '12:00 Siang', hour: 12, minute: 0 },
-  { label: '17:00 Sore', hour: 17, minute: 0 },
+  { label: '16:30 Sore', hour: 16, minute: 30 },
 ] as const;
 
-const SAMPLE_PUSH_PAYLOAD = '{"screen": "/weather", "topic": "Prakiraan Cuaca Lahan", "promo": "PANEN20"}';
+const SAMPLE_NOTIFICATION_DATA =
+  '{"screen": "/weather", "topic": "Prakiraan Cuaca Lahan", "promo": "PANEN20"}';
 
 export default function NotificationCenterScreen() {
   const { expoPushToken, setExpoPushToken, eventLogs } = useNotificationCenter();
   const [tokenLoading, setTokenLoading] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
   const [tokenError, setTokenError] = useState('');
+  const [actionFeedback, setActionFeedback] = useState('');
   const [selectedPresetIdx, setSelectedPresetIdx] = useState<number>(0);
   const [lastScheduledId, setLastScheduledId] = useState<string | null>(null);
-  const [scheduledQueue, setScheduledQueue] = useState<ScheduledNotificationItem[]>([]);
+  const [scheduledList, setScheduledList] = useState<ScheduledNotificationItem[]>([]);
 
-  const refreshQueue = useCallback(async () => {
-    const items = await listActiveScheduledNotifications();
-    setScheduledQueue(items);
+  const refreshScheduleList = useCallback(async (showFeedback = false) => {
+    try {
+      const items = await listActiveScheduledNotifications();
+      setScheduledList(items);
+      if (showFeedback) {
+        await triggerLightHaptic();
+        setActionFeedback(`Daftar jadwal diperbarui (${items.length} notifikasi aktif).`);
+      }
+    } catch (err: unknown) {
+      if (showFeedback) {
+        const message = err instanceof Error ? err.message : 'Gagal memuat jadwal notifikasi.';
+        setActionFeedback(message);
+        Alert.alert('Gagal Memuat Jadwal', message);
+      }
+    }
   }, []);
 
   useEffect(() => {
-    void refreshQueue();
-  }, [refreshQueue]);
+    void refreshScheduleList(false);
+  }, [refreshScheduleList]);
 
   const handleRegisterPushToken = async () => {
-    setTokenError('');
-    setTokenLoading(true);
+    if (tokenLoading) return;
     await triggerLightHaptic();
-
+    setTokenLoading(true);
+    setTokenError('');
     try {
       const result = await registerForPushNotificationsAsync();
       if (result.token) {
         setExpoPushToken(result.token);
         await triggerSuccessHaptic();
-        Alert.alert('Token Push Berhasil Diperoleh', 'Perangkat Anda siap menerima push jarak jauh dari Expo Push Service.');
+        Alert.alert('Token Push Siap', 'Token perangkat berhasil dibuat dan siap disalin.');
       } else {
+        const reason = result.errorReason ?? 'Gagal mendaftarkan perangkat.';
+        setTokenError(reason);
         await triggerWarningHaptic();
-        setTokenError(result.errorReason ?? 'Gagal memperoleh ExponentPushToken.');
+        Alert.alert('Token Push Tidak Tersedia', reason);
       }
+    } catch (err: unknown) {
+      const reason = err instanceof Error ? err.message : 'Gagal mengambil token push.';
+      setTokenError(reason);
+      await triggerWarningHaptic();
+      Alert.alert('Gagal Mengambil Token', reason);
     } finally {
       setTokenLoading(false);
     }
   };
 
   const copyPushToken = async () => {
-    if (!expoPushToken) return;
-    await Clipboard.setStringAsync(expoPushToken);
-    await triggerSuccessHaptic();
-    Alert.alert('Tersalin', 'ExponentPushToken disalin ke clipboard. Tempel di https://expo.dev/notifications.');
+    if (!expoPushToken) {
+      await triggerWarningHaptic();
+      Alert.alert('Token Belum Tersedia', 'Tekan tombol "Daftar & Ambil Token" terlebih dahulu.');
+      return;
+    }
+    try {
+      await Clipboard.setStringAsync(expoPushToken);
+      await triggerSuccessHaptic();
+      Alert.alert('Token Disalin', 'Token perangkat berhasil disalin ke papan klip.');
+    } catch {
+      Alert.alert('Gagal Menyalin', 'Tidak dapat menyalin token ke papan klip.');
+    }
   };
 
-  const copySamplePayload = async () => {
-    await Clipboard.setStringAsync(SAMPLE_PUSH_PAYLOAD);
-    await triggerLightHaptic();
-    Alert.alert('Payload Disalin', 'Contoh JSON Data disalin ke clipboard.');
+  const copySampleData = async () => {
+    try {
+      await Clipboard.setStringAsync(SAMPLE_NOTIFICATION_DATA);
+      await triggerLightHaptic();
+      Alert.alert('Contoh Data Disalin', 'Format JSON contoh sudah disalin ke papan klip.');
+    } catch {
+      Alert.alert('Gagal Menyalin', 'Tidak dapat menyalin data contoh.');
+    }
   };
 
   const ensureReadyForLocal = async (): Promise<boolean> => {
-    const status = await ensureNotificationChannelAndPermission();
-    if (!status.granted) {
+    const perm = await ensureNotificationChannelAndPermission();
+    if (!perm.granted) {
       await triggerWarningHaptic();
-      Alert.alert('Izin Diperlukan', status.reason ?? 'Izinkan notifikasi terlebih dahulu.');
+      const reason = perm.reason ?? 'Aktifkan izin notifikasi pada pengaturan perangkat.';
+      setActionFeedback(reason);
+      Alert.alert('Izin Notifikasi Diperlukan', reason);
       return false;
     }
     return true;
   };
 
   const handleInstantLocal = async () => {
-    if (!(await ensureReadyForLocal())) return;
-    await triggerInstantAgroNotification(
-      'Promo Benih Unggul AgrobioStore 🌾',
-      'Stok Benih Padi Unggul dan Nutrisi Hidroponik siap dikirim ke lahan Anda hari ini!',
-      { screen: '/products/benih-padi', promoCode: 'AGRO10' }
-    );
-    await triggerSuccessHaptic();
-  };
-
-  const handleDelayedDeepLinkTest = async () => {
-    if (!(await ensureReadyForLocal())) return;
-    const id = await scheduleDelayedAgroNotification(
-      'Peringatan Cuaca Lahan (5 Detik) 🌦️',
-      'Ketuk notifikasi ini untuk langsung membuka halaman Info Cuaca Pertanian (/weather).',
-      5,
-      { screen: '/weather', source: 'local-5s-test' }
-    );
-    setLastScheduledId(id);
-    await refreshQueue();
-    await triggerSuccessHaptic();
-    Alert.alert(
-      'Dijadwalkan (5 Detik)',
-      'Tutup/minimize atau biarkan aplikasi terbuka, lalu ketuk banner notifikasi untuk menguji deep linking ke /weather.'
-    );
-  };
-
-  const handleFallbackTest = async () => {
-    if (!(await ensureReadyForLocal())) return;
-    const id = await scheduleDelayedAgroNotification(
-      'Ringkasan AgrobioStore (Fallback /) 🌿',
-      'Notifikasi ini tidak membawa field `screen`. Ketuk untuk kembali ke layar Beranda.',
-      3,
-      { orderId: 'AGRO-FALLBACK' }
-    );
-    setLastScheduledId(id);
-    await refreshQueue();
+    if (actionBusy) return;
     await triggerLightHaptic();
-    Alert.alert('Dijadwalkan (3 Detik)', 'Ketuk notifikasi ini dalam 3 detik untuk menguji fallback ke Beranda (/).');
+    setActionBusy(true);
+    try {
+      if (!(await ensureReadyForLocal())) return;
+      await triggerInstantAgroNotification(
+        'Promo Benih Unggul 🌿',
+        'Potongan harga benih padi unggul tersedia hari ini. Ketuk untuk membuka detail produk.',
+        { screen: '/products/1', promo: 'PANEN20' }
+      );
+      await triggerSuccessHaptic();
+      setActionFeedback('Notifikasi instan telah dikirim. Ketuk notifikasi di atas layar untuk membuka produk.');
+      Alert.alert('Notifikasi Dikirim', 'Ketuk banner notifikasi untuk langsung menuju halaman Produk Benih.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menampilkan notifikasi instan.';
+      await triggerWarningHaptic();
+      setActionFeedback(msg);
+      Alert.alert('Notifikasi Gagal', msg);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleDelayedWeatherReminder = async () => {
+    if (actionBusy) return;
+    await triggerLightHaptic();
+    setActionBusy(true);
+    try {
+      if (!(await ensureReadyForLocal())) return;
+      const id = await scheduleDelayedAgroNotification(
+        'Pembaruan Cuaca Lahan 🌦️',
+        'Cek kondisi suhu dan kelembapan lahan sebelum pemupukan. Ketuk untuk membuka Info Cuaca.',
+        5,
+        { screen: '/weather', topic: 'Prakiraan Cuaca' }
+      );
+      setLastScheduledId(id);
+      await refreshScheduleList(false);
+      await triggerSuccessHaptic();
+      setActionFeedback('Pengingat 5 detik ke halaman Info Cuaca berhasil dijadwalkan.');
+      Alert.alert(
+        'Dijadwalkan (5 Detik)',
+        'Tunggu 5 detik, lalu ketuk notifikasi yang muncul untuk langsung membuka halaman Info Cuaca.'
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjadwalkan pengingat.';
+      await triggerWarningHaptic();
+      setActionFeedback(msg);
+      Alert.alert('Penjadwalan Gagal', msg);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleDefaultRouteTest = async () => {
+    if (actionBusy) return;
+    await triggerLightHaptic();
+    setActionBusy(true);
+    try {
+      if (!(await ensureReadyForLocal())) return;
+      const id = await scheduleDelayedAgroNotification(
+        'Ringkasan AgrobioStore 🌿',
+        'Pengingat harian kebun siap dilihat. Ketuk notifikasi ini untuk kembali ke Beranda.',
+        3,
+        { orderId: 'AGRO-UMUM' }
+      );
+      setLastScheduledId(id);
+      await refreshScheduleList(false);
+      await triggerSuccessHaptic();
+      setActionFeedback('Pengingat 3 detik menuju Beranda berhasil dijadwalkan.');
+      Alert.alert(
+        'Dijadwalkan (3 Detik)',
+        'Ketuk notifikasi ini setelah 3 detik untuk langsung membuka halaman Beranda.'
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjadwalkan pengingat.';
+      await triggerWarningHaptic();
+      setActionFeedback(msg);
+      Alert.alert('Penjadwalan Gagal', msg);
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleDailyCareAlarm = async () => {
-    if (!(await ensureReadyForLocal())) return;
-    const preset = DAILY_PRESETS[selectedPresetIdx];
-    const id = await scheduleDailyGardenReminder(preset.hour, preset.minute);
-    setLastScheduledId(id);
-    await refreshQueue();
-    await triggerSuccessHaptic();
-    Alert.alert(
-      'Alarm Harian Dijadwalkan',
-      `Pengingat perawatan kebun harian aktif untuk pukul ${preset.label}.\nID: ${id}`
-    );
+    if (actionBusy) return;
+    await triggerLightHaptic();
+    setActionBusy(true);
+    try {
+      if (!(await ensureReadyForLocal())) return;
+      const preset = DAILY_PRESETS[selectedPresetIdx];
+      const id = await scheduleDailyGardenReminder(
+        preset.hour,
+        preset.minute,
+        `Waktunya Cek Lahan (${preset.label}) 🌱`,
+        'Periksa kelembapan tanah, jadwal penyiraman, dan daftar agenda di AgrobioStore.'
+      );
+      setLastScheduledId(id);
+      await refreshScheduleList(false);
+      await triggerSuccessHaptic();
+      setActionFeedback(`Alarm perawatan harian pukul ${preset.label} aktif.`);
+      Alert.alert(
+        'Pengingat Harian Aktif',
+        `Alarm perawatan kebun dijadwalkan setiap hari pukul ${preset.label}.`
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjadwalkan alarm harian.';
+      await triggerWarningHaptic();
+      setActionFeedback(msg);
+      Alert.alert('Penjadwalan Gagal', msg);
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleCancelById = async (id: string) => {
-    await cancelSpecificScheduledNotification(id);
-    if (lastScheduledId === id) setLastScheduledId(null);
-    await refreshQueue();
+    if (actionBusy) return;
     await triggerLightHaptic();
-    Alert.alert('Dibatalkan', `Notifikasi dengan ID ${id.slice(0, 12)}... berhasil dibatalkan tanpa menghapus antrean lain.`);
+    setActionBusy(true);
+    try {
+      await cancelSpecificScheduledNotification(id);
+      if (lastScheduledId === id) {
+        setLastScheduledId(null);
+      }
+      await refreshScheduleList(false);
+      await triggerSuccessHaptic();
+      setActionFeedback(`Jadwal ${id.slice(0, 10)}... berhasil dibatalkan.`);
+      Alert.alert('Jadwal Dibatalkan', 'Notifikasi yang dipilih telah dibatalkan.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal membatalkan jadwal notifikasi.';
+      await triggerWarningHaptic();
+      setActionFeedback(msg);
+      Alert.alert('Pembatalan Gagal', msg);
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   return (
@@ -158,27 +274,26 @@ export default function NotificationCenterScreen() {
       <View style={styles.row}>
         <Text style={styles.pageTitle}>Pusat Notifikasi</Text>
         <View style={styles.badgePill}>
-          <Text style={styles.badgePillText}>MODUL 6 · PUSH</Text>
+          <Text style={styles.badgePillText}>DEMO MODUL 6</Text>
         </View>
       </View>
       <Text style={styles.muted}>
-        Kelola pendaftaran ExponentPushToken jarak jauh, notifikasi lokal &amp; alarm harian, pembatalan ID spesifik, serta uji perutean layar.
+        Atur pengingat perawatan tanaman harian, kirim notifikasi langsung maupun terjadwal, dan kelola token perangkat.
       </Text>
 
-      {/* BAGIAN 1: REMOTE PUSH TOKEN & EXPO PUSH TOOL */}
       <View style={styles.panel}>
         <View style={styles.row}>
           <Text style={localStyles.cardTitle}>🔑 Token Push Perangkat</Text>
           <Text style={localStyles.tagText}>FCM / APNs</Text>
         </View>
         <Text style={[styles.muted, { marginTop: 5 }]}>
-          Ambil ExponentPushToken perangkat fisik Anda untuk menguji pengiriman notifikasi jarak jauh dari expo.dev/notifications.
+          Daftarkan perangkat untuk menerima notifikasi jarak jauh melalui server Expo.
         </Text>
 
         <View style={styles.monoBox}>
-          <Text style={localStyles.monoLabel}>EXPONENT PUSH TOKEN</Text>
+          <Text style={localStyles.monoLabel}>TOKEN PERANGKAT</Text>
           <Text style={styles.monoText} selectable>
-            {expoPushToken || 'Belum ada token. Tekan tombol Daftar Token di bawah.'}
+            {expoPushToken || 'Belum terdaftar. Tekan tombol di bawah untuk mengambil token.'}
           </Text>
         </View>
 
@@ -200,60 +315,76 @@ export default function NotificationCenterScreen() {
               <Text style={styles.primaryButtonText}>Daftar &amp; Ambil Token</Text>
             )}
           </Pressable>
-          {expoPushToken ? (
-            <Pressable onPress={() => void copyPushToken()} style={[styles.secondaryButton, localStyles.copyBtn]}>
-              <Text style={styles.secondaryButtonText}>Salin Token</Text>
-            </Pressable>
-          ) : null}
+
+          <Pressable onPress={() => void copyPushToken()} style={[styles.secondaryButton, localStyles.copyBtn]}>
+            <Text style={styles.secondaryButtonText}>Salin Token</Text>
+          </Pressable>
         </View>
 
         <View style={styles.divider} />
         <View style={styles.row}>
-          <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 12 }}>Contoh Data (JSON) untuk expo.dev/notifications</Text>
-          <Pressable onPress={() => void copySamplePayload()}>
-            <Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 11 }}>Salin JSON</Text>
+          <Text style={[styles.muted, { fontSize: 12, fontWeight: '700' }]}>Contoh Data Notifikasi:</Text>
+          <Pressable onPress={() => void copySampleData()}>
+            <Text style={{ color: COLORS.green, fontSize: 12, fontWeight: '800' }}>Salin Contoh</Text>
           </Pressable>
         </View>
         <View style={styles.monoBox}>
-          <Text style={styles.monoText} selectable>{SAMPLE_PUSH_PAYLOAD}</Text>
+          <Text style={styles.monoText} selectable>{SAMPLE_NOTIFICATION_DATA}</Text>
         </View>
       </View>
 
-      {/* BAGIAN 2: NOTIFIKASI LOKAL & ALARM HARIAN */}
       <View style={styles.panel}>
         <View style={styles.row}>
-          <Text style={localStyles.cardTitle}>🔔 Notifikasi Lokal &amp; Terjadwal</Text>
-          <Text style={localStyles.tagText}>OFFLINE</Text>
+          <Text style={localStyles.cardTitle}>🔔 Notifikasi &amp; Pengingat</Text>
+          <Text style={localStyles.tagText}>LOKAL</Text>
         </View>
         <Text style={[styles.muted, { marginTop: 5 }]}>
-          Uji pemicu instan, timer tertunda dengan payload deep link, uji fallback ke beranda, dan alarm perawatan kebun harian (DAILY).
+          Coba kirim notifikasi langsung, pengingat dengan jeda beberapa detik, atau atur alarm harian kebun.
         </Text>
 
-        <Pressable onPress={() => void handleInstantLocal()} style={styles.primaryButton}>
-          <Text style={styles.primaryButtonText}>⚡ Notifikasi Instan (→ Produk Benih)</Text>
+        {actionFeedback ? (
+          <View style={localStyles.infoBox}>
+            <Text style={localStyles.infoText}>{actionFeedback}</Text>
+          </View>
+        ) : null}
+
+        <Pressable
+          onPress={() => void handleInstantLocal()}
+          disabled={actionBusy}
+          style={[styles.primaryButton, { opacity: actionBusy ? 0.65 : 1 }]}
+        >
+          <Text style={styles.primaryButtonText}>⚡ Kirim Notifikasi Instan (→ Produk Benih)</Text>
         </Pressable>
 
-        <Pressable onPress={() => void handleDelayedDeepLinkTest()} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>⏱️ Pengingat 5 Detik (→ /weather)</Text>
+        <Pressable
+          onPress={() => void handleDelayedWeatherReminder()}
+          disabled={actionBusy}
+          style={[styles.secondaryButton, { opacity: actionBusy ? 0.65 : 1 }]}
+        >
+          <Text style={styles.secondaryButtonText}>⏱️ Pengingat 5 Detik (→ Info Cuaca)</Text>
         </Pressable>
 
-        <Pressable onPress={() => void handleFallbackTest()} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>🏠 Uji Tanpa `screen` 3 Detik (Fallback → /)</Text>
+        <Pressable
+          onPress={() => void handleDefaultRouteTest()}
+          disabled={actionBusy}
+          style={[styles.secondaryButton, { opacity: actionBusy ? 0.65 : 1 }]}
+        >
+          <Text style={styles.secondaryButtonText}>🏠 Pengingat 3 Detik (→ Beranda)</Text>
         </Pressable>
 
         <View style={styles.divider} />
-        <Text style={{ color: COLORS.text, fontWeight: '700', fontSize: 13, marginBottom: 8 }}>
-          Alarm Harian Perawatan Tanaman (DAILY Trigger)
+        <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 13 }}>
+          Pilih Jadwal Perawatan Kebun Harian
         </Text>
         <View style={localStyles.presetRow}>
-          {DAILY_PRESETS.map((preset, index) => {
-            const active = selectedPresetIdx === index;
+          {DAILY_PRESETS.map((preset, idx) => {
+            const active = selectedPresetIdx === idx;
             return (
               <Pressable
                 key={preset.label}
                 onPress={() => {
                   void triggerLightHaptic();
-                  setSelectedPresetIdx(index);
+                  setSelectedPresetIdx(idx);
                 }}
                 style={[styles.categoryPill, active && styles.categoryPillActive]}
               >
@@ -264,74 +395,81 @@ export default function NotificationCenterScreen() {
             );
           })}
         </View>
-        <Pressable onPress={() => void handleDailyCareAlarm()} style={[styles.primaryButton, { marginTop: 10 }]}>
-          <Text style={styles.primaryButtonText}>⏰ Jadwalkan Alarm Harian ({DAILY_PRESETS[selectedPresetIdx].label})</Text>
+        <Pressable
+          onPress={() => void handleDailyCareAlarm()}
+          disabled={actionBusy}
+          style={[styles.primaryButton, { marginTop: 10, opacity: actionBusy ? 0.65 : 1 }]}
+        >
+          <Text style={styles.primaryButtonText}>
+            ⏰ Jadwalkan Alarm Harian ({DAILY_PRESETS[selectedPresetIdx].label})
+          </Text>
         </Pressable>
       </View>
 
-      {/* BAGIAN 3: ANTREAN & PEMBATALAN ID SPESIFIK */}
       <View style={styles.panel}>
         <View style={styles.row}>
-          <Text style={localStyles.cardTitle}>🗂️ Antrean Terjadwal ({scheduledQueue.length})</Text>
-          <Pressable onPress={() => void refreshQueue()}>
-            <Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 12 }}>Refresh</Text>
+          <Text style={localStyles.cardTitle}>🗂️ Jadwal Notifikasi Aktif ({scheduledList.length})</Text>
+          <Pressable onPress={() => void refreshScheduleList(true)}>
+            <Text style={{ color: COLORS.green, fontSize: 12, fontWeight: '800' }}>Muat Ulang</Text>
           </Pressable>
         </View>
         <Text style={[styles.muted, { marginTop: 5 }]}>
-          Setiap jadwal memiliki ID unik. Anda dapat membatalkan satu notifikasi spesifik tanpa menghapus jadwal lainnya.
+          Batalkan jadwal tertentu berdasarkan ID tanpa mengganggu pengingat lainnya.
         </Text>
 
         {lastScheduledId ? (
           <Pressable
             onPress={() => void handleCancelById(lastScheduledId)}
-            style={{ backgroundColor: COLORS.redLight, borderRadius: 12, paddingVertical: 11, alignItems: 'center', marginTop: 10 }}
+            disabled={actionBusy}
+            style={[localStyles.cancelRecentBtn, { opacity: actionBusy ? 0.65 : 1 }]}
           >
-            <Text style={{ color: COLORS.red, fontWeight: '800', fontSize: 12 }}>
-              Batalkan Jadwal Terakhir ({lastScheduledId.slice(0, 12)}...)
+            <Text style={localStyles.cancelRecentText}>
+              ✕ Batalkan Jadwal Terakhir ({lastScheduledId.slice(0, 12)}...)
             </Text>
           </Pressable>
         ) : null}
 
-        {scheduledQueue.length === 0 ? (
-          <Text style={[styles.muted, { marginTop: 12 }]}>Belum ada notifikasi terjadwal yang sedang mengantre.</Text>
+        {scheduledList.length === 0 ? (
+          <Text style={[styles.muted, { marginTop: 12 }]}>Belum ada jadwal notifikasi yang aktif.</Text>
         ) : (
-          scheduledQueue.map(item => (
+          scheduledList.map(item => (
             <View key={item.id} style={localStyles.queueItem}>
               <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 13 }}>{item.title}</Text>
               {item.body ? <Text style={[styles.muted, { fontSize: 12, marginTop: 2 }]}>{item.body}</Text> : null}
               <Text style={[styles.monoText, { marginTop: 6, color: COLORS.muted }]}>ID: {item.id}</Text>
               <Pressable
                 onPress={() => void handleCancelById(item.id)}
-                style={{ alignSelf: 'flex-start', backgroundColor: COLORS.redLight, borderRadius: 8, paddingVertical: 7, paddingHorizontal: 10, marginTop: 8 }}
+                disabled={actionBusy}
+                style={localStyles.cancelItemBtn}
               >
-                <Text style={{ color: COLORS.red, fontWeight: '800', fontSize: 11 }}>Batalkan ID Ini</Text>
+                <Text style={localStyles.cancelItemText}>Batalkan Jadwal Ini</Text>
               </Pressable>
             </View>
           ))
         )}
       </View>
 
-      {/* BAGIAN 4: LOG EVENT SIKLUS HIDUP NOTIFIKASI */}
       <View style={styles.panel}>
-        <Text style={localStyles.cardTitle}>📥 Log Notifikasi &amp; Routing ({eventLogs.length})</Text>
+        <Text style={localStyles.cardTitle}>📥 Riwayat Notifikasi Masuk ({eventLogs.length})</Text>
         <Text style={[styles.muted, { marginTop: 5 }]}>
-          Mencatat notifikasi yang masuk saat aplikasi aktif (foreground), diketuk dari tray (tap), atau membuka aplikasi dari mati (cold-start).
+          Mencatat notifikasi yang muncul saat aplikasi dibuka maupun saat notifikasi diketuk menuju halaman tujuan.
         </Text>
 
         {eventLogs.length === 0 ? (
-          <Text style={[styles.muted, { marginTop: 12 }]}>Belum ada event notifikasi masuk pada sesi ini.</Text>
+          <Text style={[styles.muted, { marginTop: 12 }]}>Belum ada notifikasi yang diterima pada sesi ini.</Text>
         ) : (
           eventLogs.map((log, idx) => (
             <View key={`${log.id}-${log.source}-${idx}`} style={localStyles.queueItem}>
               <View style={styles.row}>
-                <Text style={{ color: COLORS.greenDark, fontWeight: '800', fontSize: 11, textTransform: 'uppercase' }}>
-                  {log.source} · {log.timestamp}
-                </Text>
-                <Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 11 }}>
-                  → {log.targetScreen}
-                </Text>
+                <View style={styles.badgePill}>
+                  <Text style={styles.badgePillText}>{log.source.toUpperCase()}</Text>
+                </View>
+                <Text style={{ color: COLORS.muted, fontSize: 11 }}>{log.timestamp}</Text>
               </View>
-              <Text style={{ color: COLORS.text, fontWeight: '800', fontSize: 13, marginTop: 4 }}>{log.title}</Text>
+              <Text style={{ color: COLORS.text, fontWeight: '800', marginTop: 6 }}>{log.title}</Text>
+              <Text style={{ color: COLORS.greenDark, fontSize: 12, fontWeight: '700', marginTop: 2 }}>
+                Tujuan halaman: {log.targetScreen}
+              </Text>
               {log.body ? <Text style={[styles.muted, { fontSize: 12, marginTop: 2 }]}>{log.body}</Text> : null}
               <Text style={[styles.monoText, { marginTop: 6 }]}>data: {JSON.stringify(log.data)}</Text>
             </View>
@@ -347,30 +485,20 @@ const localStyles = StyleSheet.create({
     color: COLORS.text,
     fontSize: 16,
     fontWeight: '800',
+    flex: 1,
   },
   tagText: {
     color: COLORS.green,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: 0.4,
   },
   monoLabel: {
     color: COLORS.muted,
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     marginBottom: 4,
-  },
-  errorBox: {
-    backgroundColor: COLORS.redLight,
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 10,
-  },
-  errorText: {
-    color: COLORS.red,
-    fontSize: 12,
-    lineHeight: 18,
   },
   btnRow: {
     flexDirection: 'row',
@@ -388,13 +516,62 @@ const localStyles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    marginTop: 10,
   },
   queueItem: {
+    backgroundColor: COLORS.cream,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 12,
     marginTop: 10,
-    backgroundColor: COLORS.surface,
+  },
+  cancelRecentBtn: {
+    backgroundColor: COLORS.redLight,
+    borderRadius: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginTop: 10,
+    alignItems: 'center',
+  },
+  cancelRecentText: {
+    color: COLORS.red,
+    fontWeight: '800',
+    fontSize: 12,
+  },
+  cancelItemBtn: {
+    backgroundColor: COLORS.redLight,
+    borderRadius: 9,
+    paddingVertical: 8,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  cancelItemText: {
+    color: COLORS.red,
+    fontWeight: '800',
+    fontSize: 12,
+  },
+  infoBox: {
+    backgroundColor: COLORS.greenLight,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 10,
+  },
+  infoText: {
+    color: COLORS.greenDark,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 18,
+  },
+  errorBox: {
+    backgroundColor: COLORS.redLight,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 10,
+  },
+  errorText: {
+    color: COLORS.red,
+    fontSize: 12,
+    lineHeight: 18,
   },
 });

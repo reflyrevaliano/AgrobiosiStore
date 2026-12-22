@@ -19,7 +19,7 @@ export default function AppLayout() {
       <Stack.Screen name="checkout/index" options={{ title: 'Konfirmasi Pesanan' }} />
       <Stack.Screen name="weather" options={{ title: 'Info Cuaca Pertanian' }} />
       <Stack.Screen name="katalog-database" options={{ title: "Katalog Database" }} />
-      <Stack.Screen name="secure-vault" options={{ title: 'Demo Secure Storage' }} />
+      <Stack.Screen name="secure-vault" options={{ title: 'Penyimpanan Aman' }} />
       <Stack.Screen name="device-hub" options={{ title: 'Perangkat & Lahan' }} />
       <Stack.Screen name="device-location" options={{ title: 'GPS Lokasi Lahan' }} />
       <Stack.Screen name="device-camera" options={{ title: 'Kamera Tanaman' }} />

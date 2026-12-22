@@ -1,47 +1,39 @@
-/*
-==================================================
-TABLE OF CONTENTS
-1.1 IMPORTS SECTION
-1.2 EXPORT DEFAULT FUNCTION
-    2.1 STATE SECTION
-    2.2 FUNCTION SECTION
-    2.3 CONDITIONAL RENDERING
-    2.4 MAIN RENDERING
-1.3 STYLESHEET SECTION
-==================================================
-*/
-
-// 1.1 IMPORTS SECTION
 import { useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { COLORS, styles } from '@/constants/styles';
-import { triggerLightHaptic, triggerSuccessHaptic } from '@/services/deviceFeedbackService';
+import { triggerLightHaptic, triggerSuccessHaptic, triggerWarningHaptic } from '@/services/deviceFeedbackService';
 import type { CapturedFieldPhoto } from '@/types/device';
 
-// 1.2 EXPORT DEFAULT FUNCTION
 export default function DeviceCameraScreen() {
-  // 2.1 STATE SECTION
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
-  const [cameraReady, setCameraReady] = useState<boolean>(false);
+  const [takingPhoto, setTakingPhoto] = useState<boolean>(false);
+  const [cameraError, setCameraError] = useState<string>('');
   const [capturedPhoto, setCapturedPhoto] = useState<CapturedFieldPhoto | null>(null);
   const cameraRef = useRef<CameraView | null>(null);
 
-  // 2.2 FUNCTION SECTION
   function toggleCameraFacing() {
     void triggerLightHaptic();
+    setCameraError('');
     setFacing(current => (current === 'back' ? 'front' : 'back'));
   }
 
   async function handleTakePhoto() {
-    if (!cameraRef.current || !cameraReady) {
-      Alert.alert('Kamera belum siap', 'Tunggu sebentar hingga pratinjau kamera aktif.');
+    if (takingPhoto) return;
+    if (!cameraRef.current) {
+      await triggerWarningHaptic();
+      Alert.alert('Kamera belum siap', 'Tunggu sebentar hingga pratinjau kamera muncul.');
       return;
     }
 
+    setTakingPhoto(true);
+    await triggerLightHaptic();
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
+      if (!photo?.uri) {
+        throw new Error('Gambar tidak berhasil diambil dari kamera.');
+      }
       setCapturedPhoto({
         uri: photo.uri,
         width: photo.width,
@@ -51,10 +43,13 @@ export default function DeviceCameraScreen() {
       });
       await triggerSuccessHaptic();
     } catch (error: unknown) {
+      await triggerWarningHaptic();
       Alert.alert(
         'Gagal mengambil foto',
-        error instanceof Error ? error.message : 'Pastikan dijalankan pada perangkat fisik.'
+        error instanceof Error ? error.message : 'Pastikan dijalankan pada perangkat fisik dengan izin kamera aktif.'
       );
+    } finally {
+      setTakingPhoto(false);
     }
   }
 
@@ -93,7 +88,7 @@ export default function DeviceCameraScreen() {
         </View>
       </View>
       <Text style={styles.muted}>
-        Mode aktif: Kamera {facing === 'back' ? 'Belakang' : 'Depan'}. Pastikan wadah kamera memiliki ukuran (flex: 1) agar pratinjau tampil penuh.
+        Kamera aktif: {facing === 'back' ? 'Belakang' : 'Depan'}. Arahkan ke tanaman atau kemasan barang untuk mengambil foto dokumentasi.
       </Text>
 
       <View style={localStyles.cameraFrame}>
@@ -101,15 +96,24 @@ export default function DeviceCameraScreen() {
           ref={cameraRef}
           style={{ flex: 1 }}
           facing={facing}
-          onCameraReady={() => setCameraReady(true)}
+          onCameraReady={() => setCameraError('')}
+          onMountError={event => setCameraError(event.message || 'Kamera gagal dimuat pada perangkat.')}
         />
       </View>
+
+      {cameraError ? (
+        <Text style={[styles.muted, { color: COLORS.red, marginTop: 8 }]}>{cameraError}</Text>
+      ) : null}
 
       <View style={localStyles.actionRow}>
         <Pressable onPress={toggleCameraFacing} style={[styles.secondaryButton, localStyles.actionBtn]}>
           <Text style={styles.secondaryButtonText}>🔄 Ganti Kamera ({facing})</Text>
         </Pressable>
-        <Pressable onPress={() => void handleTakePhoto()} style={[styles.primaryButton, localStyles.actionBtn]}>
+        <Pressable
+          onPress={() => void handleTakePhoto()}
+          disabled={takingPhoto}
+          style={[styles.primaryButton, localStyles.actionBtn, { opacity: takingPhoto ? 0.65 : 1 }]}
+        >
           <Text style={styles.primaryButtonText}>📸 Ambil Foto</Text>
         </Pressable>
       </View>

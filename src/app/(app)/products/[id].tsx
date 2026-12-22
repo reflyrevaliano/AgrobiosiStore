@@ -33,7 +33,7 @@ export default function ProductDetailScreen() {
       </View>
       <View style={styles.panel}>
         <Text style={{ fontWeight: '800', fontSize: 15, color: COLORS.text, marginBottom: 6 }}>Informasi pembelian</Text>
-        <Text style={styles.muted}>Harga dan stok pada halaman ini merupakan data simulasi. Pastikan kebutuhan dan petunjuk pemakaian produk sesuai dengan kondisi pertanianmu.</Text>
+        <Text style={styles.muted}>Pastikan kebutuhan serta petunjuk pemakaian produk sesuai dengan kondisi lahan pertanian Anda.</Text>
       </View>
       <Pressable onPress={handleAddToCart} style={styles.primaryButton}><Text style={styles.primaryButtonText}>+ Tambahkan ke keranjang</Text></Pressable>
       <Pressable onPress={() => router.push('/cart')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Lihat keranjang</Text></Pressable>

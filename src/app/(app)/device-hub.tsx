@@ -1,21 +1,3 @@
-/*
-==================================================
-TABLE OF CONTENTS
-1.1 IMPORTS SECTION
-1.2 EXPORT DEFAULT FUNCTION
-    2.1 STATE & HOOK SECTION
-    2.2 FUNCTION SECTION
-    2.3 MAIN RENDER SECTION
-        3.1 MAIN SCROLL CONTAINER
-        4.1 PAGE HEADER
-        4.2 NETWORK DIAGNOSTICS CARD (EXPO-NETWORK)
-        4.3 HAPTIC FEEDBACK TEST CARD (EXPO-HAPTICS)
-        4.4 NATIVE DEVICE FEATURES MENU
-1.3 STYLESHEET SECTION (SHARED + LOCAL)
-==================================================
-*/
-
-// 1.1 IMPORTS SECTION
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -29,27 +11,35 @@ import {
 } from '@/services/deviceFeedbackService';
 import type { NetworkDiagnostics } from '@/types/device';
 
-// 1.2 EXPORT DEFAULT FUNCTION
 export default function DeviceHubScreen() {
-  // 2.1 STATE & HOOK SECTION
   const liveNetwork = Network.useNetworkState();
   const [diagnostics, setDiagnostics] = useState<NetworkDiagnostics | null>(null);
+  const [checkingNetwork, setCheckingNetwork] = useState(false);
+  const [networkMessage, setNetworkMessage] = useState('');
   const [hapticMessage, setHapticMessage] = useState('Tekan tombol di bawah untuk menguji getaran taktil perangkat.');
 
-  // 2.2 FUNCTION SECTION
   const refreshNetworkStatus = async () => {
+    if (checkingNetwork) return;
+    setCheckingNetwork(true);
     await triggerLightHaptic();
-    const snapshot = await readNetworkDiagnostics();
-    setDiagnostics(snapshot);
+    try {
+      const snapshot = await readNetworkDiagnostics();
+      setDiagnostics(snapshot);
+      setNetworkMessage(`Status jaringan diperbarui pada ${snapshot.checkedAt}.`);
+    } catch {
+      setNetworkMessage('Gagal memeriksa status jaringan perangkat.');
+    } finally {
+      setCheckingNetwork(false);
+    }
   };
 
   const handleTestHaptic = async (mode: 'light' | 'success') => {
     if (mode === 'light') {
       await triggerLightHaptic();
-      setHapticMessage('Umpan balik haptic ringan (ImpactFeedbackStyle.Light) dijalankan.');
+      setHapticMessage('Umpan balik getar ringan aktif.');
     } else {
       await triggerSuccessHaptic();
-      setHapticMessage('Umpan balik haptic sukses (NotificationFeedbackType.Success) dijalankan.');
+      setHapticMessage('Umpan balik getar konfirmasi aktif.');
     }
   };
 
@@ -68,7 +58,7 @@ export default function DeviceHubScreen() {
       {/* 4.1 PAGE HEADER */}
       <Text style={styles.pageTitle}>Perangkat & Lahan</Text>
       <Text style={styles.muted}>
-        Integrasi Native Device Access Modul 5 untuk membantu verifikasi lokasi lahan, foto kondisi tanaman, unggah dokumen, serta cek jaringan lapangan.
+        Gunakan sensor GPS, kamera, dokumen, dan status jaringan perangkat untuk mendata kondisi lahan secara langsung.
       </Text>
 
       {/* 4.2 NETWORK DIAGNOSTICS CARD (EXPO-NETWORK) */}
@@ -90,8 +80,16 @@ export default function DeviceHubScreen() {
           {diagnostics ? <Text style={styles.monoText}>Dicek Pukul    : {diagnostics.checkedAt}</Text> : null}
         </View>
 
-        <Pressable onPress={() => void refreshNetworkStatus()} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Periksa Ulang Jaringan</Text>
+        {networkMessage ? <Text style={[styles.muted, { fontSize: 12, color: COLORS.greenDark, marginTop: 8, fontWeight: '700' }]}>{networkMessage}</Text> : null}
+
+        <Pressable
+          onPress={() => void refreshNetworkStatus()}
+          disabled={checkingNetwork}
+          style={[styles.secondaryButton, { opacity: checkingNetwork ? 0.65 : 1 }]}
+        >
+          <Text style={styles.secondaryButtonText}>
+            {checkingNetwork ? 'Memeriksa Jaringan...' : 'Periksa Ulang Jaringan'}
+          </Text>
         </Pressable>
       </View>
 
@@ -114,11 +112,10 @@ export default function DeviceHubScreen() {
         </View>
       </View>
 
-      {/* 4.4 NATIVE DEVICE FEATURES MENU */}
       <View style={styles.panel}>
-        <Text style={localStyles.cardTitle}>🧰 Fitur Sensor & Dokumen Native</Text>
+        <Text style={localStyles.cardTitle}>🧰 Fitur Sensor & Dokumen</Text>
         <Text style={[styles.muted, { marginTop: 4, marginBottom: 4 }]}>
-          Pilih modul perangkat yang ingin dijalankan dan diuji pada perangkat fisik.
+          Pilih fitur perangkat di bawah ini untuk langsung digunakan.
         </Text>
 
         <Pressable
@@ -128,7 +125,7 @@ export default function DeviceHubScreen() {
           }}
           style={styles.primaryButton}
         >
-          <Text style={styles.primaryButtonText}>📍 GPS Lokasi Lahan (expo-location)</Text>
+          <Text style={styles.primaryButtonText}>📍 GPS Lokasi Lahan</Text>
         </Pressable>
 
         <Pressable
@@ -138,7 +135,7 @@ export default function DeviceHubScreen() {
           }}
           style={styles.secondaryButton}
         >
-          <Text style={styles.secondaryButtonText}>📷 Kamera Dokumentasi Tanaman (expo-camera)</Text>
+          <Text style={styles.secondaryButtonText}>📷 Kamera Dokumentasi Tanaman</Text>
         </Pressable>
 
         <Pressable
@@ -148,7 +145,7 @@ export default function DeviceHubScreen() {
           }}
           style={styles.secondaryButton}
         >
-          <Text style={styles.secondaryButtonText}>📄 Pilih Dokumen / Bukti (expo-document-picker)</Text>
+          <Text style={styles.secondaryButtonText}>📄 Pilih Dokumen / Bukti</Text>
         </Pressable>
       </View>
     </ScrollView>

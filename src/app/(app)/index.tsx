@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollView,
   Text, TextInput, View,
@@ -23,6 +23,8 @@ import {
 const CATEGORIES: Array<'Semua' | ProductCategory> = ['Semua', 'Benih', 'Pupuk', 'Alat', 'Biosistem'];
 
 export default function HomeScreen() {
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const catalogY = useRef<number>(0);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'Semua' | ProductCategory>('Semua');
   const [visibleProducts, setVisibleProducts] = useState(PRODUCTS);
@@ -80,13 +82,14 @@ export default function HomeScreen() {
     try {
       setMissions(await getMyMissions(user.id));
     } catch (requestError: unknown) {
-      setMissionsError(requestError instanceof Error ? requestError.message : 'Data misi cloud gagal dimuat.');
+      setMissionsError(requestError instanceof Error ? requestError.message : 'Daftar agenda gagal dimuat.');
     } finally {
       setMissionsLoading(false);
     }
   }, [user]);
 
   const refreshAll = useCallback(async () => {
+    void triggerLightHaptic();
     setRefreshing(true);
     await Promise.all([loadOrders(), loadMissions()]);
     setRefreshing(false);
@@ -132,15 +135,19 @@ export default function HomeScreen() {
     try {
       const saved = await createMission(user.id, cleanTitle, 100);
       setMissions(current => current.map(item => item.id === temporaryId ? saved : item));
-      const perm = await ensureNotificationChannelAndPermission();
-      if (perm.granted) {
-        const scheduledId = await scheduleDelayedAgroNotification(
-          'Pengingat Agenda Pertanian 🌿',
-          `Jangan lupa selesaikan misi: ${cleanTitle}`,
-          1800,
-          { screen: '/', missionId: saved.id }
-        );
-        setMissionNotifMap(prev => ({ ...prev, [saved.id]: scheduledId }));
+      try {
+        const perm = await ensureNotificationChannelAndPermission();
+        if (perm.granted) {
+          const scheduledId = await scheduleDelayedAgroNotification(
+            'Pengingat Agenda Kebun 🌿',
+            `Jangan lupa selesaikan agenda: ${cleanTitle}`,
+            1800,
+            { screen: '/', missionId: saved.id }
+          );
+          setMissionNotifMap(prev => ({ ...prev, [saved.id]: scheduledId }));
+        }
+      } catch (notifError) {
+        console.warn('Pengingat agenda gagal dijadwalkan:', notifError);
       }
       await triggerSuccessHaptic();
     } catch (requestError: unknown) {
@@ -163,12 +170,16 @@ export default function HomeScreen() {
       const updated = await updateMyMissionStatus(mission.id, user.id, nextStatus);
       setMissions(current => current.map(item => item.id === mission.id ? updated : item));
       if (nextStatus === 'completed' && missionNotifMap[mission.id]) {
-        await cancelSpecificScheduledNotification(missionNotifMap[mission.id]);
-        setMissionNotifMap(prev => {
-          const copy = { ...prev };
-          delete copy[mission.id];
-          return copy;
-        });
+        try {
+          await cancelSpecificScheduledNotification(missionNotifMap[mission.id]);
+          setMissionNotifMap(prev => {
+            const copy = { ...prev };
+            delete copy[mission.id];
+            return copy;
+          });
+        } catch (notifError) {
+          console.warn('Gagal membatalkan pengingat agenda:', notifError);
+        }
       }
       await triggerLightHaptic();
     } catch (requestError: unknown) {
@@ -215,7 +226,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
   } else {
     Alert.alert(
       'Hapus agenda pertanian?',
-      'Misi ini akan dihapus dari database cloud.',
+      'Agenda ini akan dihapus dari daftar akun Anda.',
       [
         { text: 'Batal', style: 'cancel' },
         {
@@ -300,7 +311,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
   };
 
   const confirmDeleteOrder = (order: OrderRecord) => {
-    Alert.alert('Hapus pesanan?', 'Data pesanan ini akan dihapus dari database cloud.', [
+    Alert.alert('Hapus pesanan?', 'Pesanan ini akan dihapus dari riwayat Anda.', [
       { text: 'Batal', style: 'cancel' },
       { text: 'Hapus', style: 'destructive', onPress: () => void performDeleteOrder(order) },
     ]);
@@ -310,6 +321,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
 
   return (
     <ScrollView
+      ref={scrollViewRef}
       style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
@@ -331,18 +343,25 @@ const handleDeleteMission = (mission: MissionRecord) => {
       </View>
 
       <Pressable onPress={() => router.push('/secure-vault')} style={[styles.secondaryButton, { marginTop: 0, marginBottom: 18 }]}>
-        <Text style={styles.secondaryButtonText}>🔐 Demo Secure Storage (Codelab 1)</Text>
+        <Text style={styles.secondaryButtonText}>🔐 Penyimpanan Aman Perangkat</Text>
       </Pressable>
 
       <Pressable onPress={() => router.push('/katalog-database')} style={[styles.primaryButton, { marginTop: 0, marginBottom: 18 }]}>
-        <Text style={styles.primaryButtonText}>Katalog Database · Produk Dummy</Text>
+        <Text style={styles.primaryButtonText}>Katalog Gudang Produk (Cloud)</Text>
       </Pressable>
 
       <View style={styles.hero}>
         <Text style={styles.heroEyebrow}>SOLUSI DIGITAL PERTANIAN BIOSISTEM</Text>
         <Text style={styles.heroTitle}>Tumbuh lebih baik, mulai dari kebutuhan yang tepat.</Text>
         <Text style={styles.heroText}>Temukan benih, pupuk, alat pertanian, dan perlengkapan biosistem dengan mudah.</Text>
-        <Pressable onPress={() => setCategory('Semua')} style={{ alignSelf: 'flex-start', backgroundColor: '#FFFFFF', paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, marginTop: 15 }}>
+        <Pressable
+          onPress={() => {
+            void triggerLightHaptic();
+            setCategory('Semua');
+            scrollViewRef.current?.scrollTo({ y: Math.max(0, catalogY.current - 12), animated: true });
+          }}
+          style={{ alignSelf: 'flex-start', backgroundColor: '#FFFFFF', paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, marginTop: 15 }}
+        >
           <Text style={{ color: COLORS.greenDark, fontWeight: '800', fontSize: 12 }}>Jelajahi produk ↓</Text>
         </Pressable>
       </View>
@@ -351,7 +370,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
         <View style={styles.row}>
           <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>🌦️ Info Cuaca Pertanian</Text>
           <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>API EKSTERNAL</Text>
+            <Text style={styles.badgePillText}>CUACA TERKINI</Text>
           </View>
         </View>
         <Text style={[styles.muted, { marginTop: 6 }]}>Lihat suhu, kelembapan, angin, dan peluang hujan di wilayah Malang melalui data cuaca online.</Text>
@@ -364,11 +383,11 @@ const handleDeleteMission = (mission: MissionRecord) => {
         <View style={styles.row}>
           <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>🧰 Perangkat & Lahan</Text>
           <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>DEVICE ACCESS</Text>
+            <Text style={styles.badgePillText}>FITUR PERANGKAT</Text>
           </View>
         </View>
         <Text style={[styles.muted, { marginTop: 6 }]}>
-          Gunakan GPS lokasi lahan, kamera dokumentasi tanaman, pemilih dokumen, serta cek jaringan & haptic perangkat.
+          Akses GPS lahan, kamera dokumentasi tanaman, unggah dokumen, serta cek koneksi perangkat.
         </Text>
         <Pressable
           onPress={() => {
@@ -414,11 +433,11 @@ const handleDeleteMission = (mission: MissionRecord) => {
         <View style={styles.row}>
           <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>🔔 Pusat Notifikasi &amp; Push</Text>
           <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>MODUL 6 · PUSH</Text>
+            <Text style={styles.badgePillText}>DEMO MODUL 6</Text>
           </View>
         </View>
         <Text style={[styles.muted, { marginTop: 6 }]}>
-          Jadwalkan pengingat perawatan harian, batalkan jadwal spesifik, daftarkan ExponentPushToken, dan uji deep linking notifikasi.
+          Atur pengingat perawatan kebun harian, kirim notifikasi langsung maupun terjadwal, dan kelola token perangkat.
         </Text>
         <Pressable
           onPress={() => {
@@ -433,10 +452,10 @@ const handleDeleteMission = (mission: MissionRecord) => {
 
       <View style={styles.panel}>
         <View style={styles.row}>
-          <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800' }}>Pesanan Saya · Cloud</Text>
-          <Pressable onPress={() => void refreshAll()}><Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 12 }}>Periksa koneksi</Text></Pressable>
+          <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800' }}>Pesanan Saya</Text>
+          <Pressable onPress={() => void refreshAll()}><Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 12 }}>Muat ulang</Text></Pressable>
         </View>
-        <Text style={[styles.muted, { marginTop: 5 }]}>Data pesanan disimpan di PostgreSQL Supabase dan dibatasi berdasarkan akun yang sedang login. Tarik layar ke bawah untuk refresh.</Text>
+        <Text style={[styles.muted, { marginTop: 5 }]}>Riwayat pesanan tersimpan aman sesuai akun yang sedang masuk. Tarik layar ke bawah untuk memperbarui.</Text>
 
         {ordersLoading && orders.length === 0 ? (
           <View style={{ paddingVertical: 20, alignItems: 'center' }}>
@@ -445,7 +464,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
           </View>
         ) : ordersError ? (
           <View style={{ backgroundColor: '#FFF0EE', padding: 12, borderRadius: 11, marginTop: 12 }}>
-            <Text style={{ color: COLORS.red, fontWeight: '700', fontSize: 12 }}>Koneksi / query database gagal</Text>
+            <Text style={{ color: COLORS.red, fontWeight: '700', fontSize: 12 }}>Gagal memuat data pesanan</Text>
             <Text style={{ color: COLORS.red, fontSize: 12, marginTop: 5 }}>{ordersError}</Text>
             <Pressable onPress={() => void loadOrders()} style={{ marginTop: 9 }}>
               <Text style={{ color: COLORS.greenDark, fontWeight: '800', fontSize: 12 }}>Coba lagi</Text>
@@ -483,11 +502,11 @@ const handleDeleteMission = (mission: MissionRecord) => {
 
       <View style={[styles.panel, { marginTop: 16 }]}>
         <View style={styles.row}>
-          <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800', flex: 1 }}>Misi Perawatan Pertanian</Text>
-          <Text style={{ color: COLORS.green, fontSize: 10, fontWeight: '800' }}>CRUD + RLS</Text>
+          <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800', flex: 1 }}>Agenda Perawatan Pertanian</Text>
+          <Text style={{ color: COLORS.green, fontSize: 10, fontWeight: '800' }}>TERSIMPAN</Text>
         </View>
         <Text style={[styles.muted, { marginTop: 5 }]}>
-          Agenda ini memakai tabel missions sesuai Codelab 5. Setiap akun hanya dapat melihat dan mengelola misinya sendiri.
+          Catat dan pantau agenda perawatan tanaman atau pengiriman barang sesuai akun Anda.
         </Text>
         <TextInput
           value={missionTitle}
@@ -503,13 +522,13 @@ const handleDeleteMission = (mission: MissionRecord) => {
           disabled={Boolean(missionActionId)}
           style={[styles.primaryButton, { marginTop: 9, opacity: missionActionId ? 0.6 : 1 }]}
         >
-          <Text style={styles.primaryButtonText}>+ Tambahkan misi (INSERT)</Text>
+          <Text style={styles.primaryButtonText}>+ Tambah Agenda</Text>
         </Pressable>
 
         {missionsLoading && missions.length === 0 ? (
           <View style={{ paddingVertical: 18, alignItems: 'center' }}>
             <ActivityIndicator color={COLORS.green} />
-            <Text style={[styles.muted, { marginTop: 8 }]}>Mengambil misi dari Supabase...</Text>
+            <Text style={[styles.muted, { marginTop: 8 }]}>Memuat daftar agenda...</Text>
           </View>
         ) : missionsError ? (
           <View style={{ backgroundColor: '#FFF0EE', padding: 12, borderRadius: 11, marginTop: 12 }}>
@@ -519,7 +538,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
             </Pressable>
           </View>
         ) : missions.length === 0 ? (
-          <Text style={[styles.muted, { marginTop: 14 }]}>Belum ada agenda. Tambahkan misi pertama untuk menguji INSERT.</Text>
+          <Text style={[styles.muted, { marginTop: 14 }]}>Belum ada agenda tersimpan. Tambahkan agenda baru di atas.</Text>
         ) : (
           missions.map(mission => (
             <View key={mission.id} style={{ borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 12, marginTop: 10 }}>
@@ -537,7 +556,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
                   style={{ backgroundColor: COLORS.greenLight, borderRadius: 9, paddingVertical: 8, paddingHorizontal: 10 }}
                 >
                   <Text style={{ color: COLORS.greenDark, fontWeight: '800', fontSize: 11 }}>
-                    {mission.status === 'completed' ? 'Tandai pending (UPDATE)' : 'Tandai selesai (UPDATE)'}
+                    {mission.status === 'completed' ? 'Tandai Belum' : 'Tandai Selesai'}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -545,7 +564,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
                   onPress={() => handleDeleteMission(mission)}
                   style={{ backgroundColor: '#FFF0EE', borderRadius: 9, paddingVertical: 8, paddingHorizontal: 10 }}
                 >
-                  <Text style={{ color: COLORS.red, fontWeight: '800', fontSize: 11 }}>Hapus (DELETE)</Text>
+                  <Text style={{ color: COLORS.red, fontWeight: '800', fontSize: 11 }}>Hapus</Text>
                 </Pressable>
               </View>
             </View>
@@ -553,7 +572,9 @@ const handleDeleteMission = (mission: MissionRecord) => {
         )}
       </View>
 
-      <Text style={[styles.sectionTitle, { marginTop: 22 }]}>Cari kebutuhanmu</Text>
+      <View onLayout={event => { catalogY.current = event.nativeEvent.layout.y; }}>
+        <Text style={[styles.sectionTitle, { marginTop: 22 }]}>Cari kebutuhanmu</Text>
+      </View>
       <TextInput value={search} onChangeText={setSearch} placeholder="Cari benih, pupuk, alat..." placeholderTextColor="#87938A" style={styles.search} />
       <View style={styles.categoryRow}>
         {CATEGORIES.map(item => (
@@ -567,7 +588,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
         <Text style={styles.sectionTitle}>Produk pilihan</Text>
         <Text style={{ color: COLORS.muted, fontSize: 11 }}>{visibleProducts.length} produk</Text>
       </View>
-      <Text style={[styles.muted, { marginTop: -7, marginBottom: 13 }]}>Jumlah stok yang tercantum: {availableCount} unit/paket (data demo).</Text>
+      <Text style={[styles.muted, { marginTop: -7, marginBottom: 13 }]}>Total stok produk tersedia: {availableCount} unit/paket.</Text>
 
       {visibleProducts.length === 0 ? (
         <View style={styles.empty}><Text style={styles.emptyIcon}>🔎</Text><Text style={{ color: COLORS.text, fontWeight: '700' }}>Produk tidak ditemukan</Text><Text style={styles.muted}>Coba kata kunci atau kategori lain.</Text></View>
@@ -588,7 +609,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
           ))}
         </View>
       )}
-      <Text style={styles.footerNote}>AgrobioStore · Prototipe pembelajaran Pemrograman Mobile. Harga dan stok produk merupakan data simulasi.</Text>
+      <Text style={styles.footerNote}>AgrobioStore · Aplikasi digital kebutuhan pertanian dan biosistem.</Text>
     </ScrollView>
   );
 }

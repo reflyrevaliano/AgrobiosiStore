@@ -33,8 +33,8 @@ export default function CartScreen() {
           <View style={styles.panel}>
             <View style={styles.row}><Text style={styles.muted}>Jumlah barang</Text><Text style={{ fontWeight: '700', color: COLORS.text }}>{totalItems}</Text></View>
             <View style={styles.divider} />
-            <View style={styles.row}><Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>Total simulasi</Text><Text style={{ color: COLORS.greenDark, fontSize: 18, fontWeight: '800' }}>{formatRupiah(totalPrice)}</Text></View>
-            <Text style={[styles.muted, { marginTop: 8, fontSize: 11 }]}>Belum termasuk ongkos kirim. Ini adalah simulasi keranjang untuk tugas praktikum.</Text>
+            <View style={styles.row}><Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>Total belanja</Text><Text style={{ color: COLORS.greenDark, fontSize: 18, fontWeight: '800' }}>{formatRupiah(totalPrice)}</Text></View>
+            <Text style={[styles.muted, { marginTop: 8, fontSize: 11 }]}>Belum termasuk ongkos kirim. Periksa kembali jumlah produk sebelum melanjutkan ke checkout.</Text>
           </View>
           <Pressable onPress={() => router.push('/checkout')} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Lanjut checkout</Text></Pressable>
           <Pressable onPress={() => router.back()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Lanjut belanja</Text></Pressable>
