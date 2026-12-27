@@ -6,7 +6,6 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { NotificationProvider, useNotificationCenter } from '@/context/NotificationContext';
 import { COLORS } from '@/constants/styles';
 
-// Konfigurasi wajib agar spanduk dan suara notifikasi tampil saat aplikasi di foreground.
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -52,7 +51,6 @@ function RootNavigator() {
     [router]
   );
 
-  // Router notifikasi terpusat untuk siklus Foreground tap, Background tap, dan Cold-Start.
   const routeToMissionScreen = useCallback(
     (response: Notifications.NotificationResponse, source: 'tap' | 'cold-start') => {
       const notificationId = response.notification.request.identifier;
@@ -79,7 +77,6 @@ function RootNavigator() {
       if (!authLoading && hasUser) {
         navigateToScreen(targetScreen);
       } else {
-        // Tunda navigasi hingga sesi AuthProvider selesai dipulihkan dari SecureStore.
         setPendingRoute(targetScreen);
       }
     },
@@ -90,13 +87,11 @@ function RootNavigator() {
     if (Platform.OS === 'web') return;
     let isMounted = true;
 
-    // 1. Cold-Start Handler (aplikasi dibuka dari keadaan mati lewat ketukan notifikasi)
     void Notifications.getLastNotificationResponseAsync().then((response) => {
       if (!isMounted || !response) return;
       routeToMissionScreen(response, 'cold-start');
     });
 
-    // 2. Foreground Listener (notifikasi masuk ketika pengguna sedang membuka aplikasi)
     notificationListener.current = Notifications.addNotificationReceivedListener((notification) => {
       const content = notification.request.content;
       const data = (content.data ?? {}) as Record<string, unknown>;
@@ -111,12 +106,10 @@ function RootNavigator() {
       });
     });
 
-    // 3. Background / Banner Tap Response Listener
     responseListener.current = Notifications.addNotificationResponseReceivedListener((response) => {
       routeToMissionScreen(response, 'tap');
     });
 
-    // 4. Cleanup Listener Subscriptions untuk mencegah memory leak
     return () => {
       isMounted = false;
       notificationListener.current?.remove();
@@ -124,7 +117,6 @@ function RootNavigator() {
     };
   }, [recordNotificationEvent, routeToMissionScreen]);
 
-  // Jalankan rute tertunda begitu user terautentikasi dan Stack (app) siap.
   useEffect(() => {
     if (isLoading || !user || !pendingRoute) return;
     const routeToOpen = pendingRoute;
@@ -139,7 +131,7 @@ function RootNavigator() {
     return (
       <View style={{ flex: 1, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}>
         <ActivityIndicator size="large" color={COLORS.green} />
-        <Text style={{ color: COLORS.muted, marginTop: 12 }}>Memulihkan sesi AgrobioStore...</Text>
+        <Text style={{ color: COLORS.muted, marginTop: 12 }}>Memuat AgrobioStore...</Text>
       </View>
     );
   }

@@ -9,7 +9,7 @@ interface CartContextValue {
   items: CartItem[];
   addItem: (product: Product) => void;
   removeItem: (productId: string) => void;
-  changeQuantity: (productId: string, amount: number) => void;
+  changeQuantity: (productId: string, amount: number, maxStock?: number) => void;
   clearCart: () => void;
   totalItems: number;
   totalPrice: number;
@@ -82,8 +82,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return [...current, { product, quantity: 1 }];
   }), [updateCart]);
   const removeItem = useCallback((productId: string) => updateCart(current => current.filter(item => item.product.id !== productId)), [updateCart]);
-  const changeQuantity = useCallback((productId: string, amount: number) => updateCart(current => current
-    .map(item => item.product.id === productId ? { ...item, quantity: Math.min(item.product.stock, item.quantity + amount) } : item)
+  const changeQuantity = useCallback((productId: string, amount: number, maxStock?: number) => updateCart(current => current
+    .map(item => {
+      if (item.product.id !== productId) return item;
+      const stockLimit = typeof maxStock === 'number' ? maxStock : item.product.stock;
+      return {
+        ...item,
+        product: { ...item.product, stock: stockLimit },
+        quantity: Math.min(stockLimit, item.quantity + amount),
+      };
+    })
     .filter(item => item.quantity > 0)), [updateCart]);
   const clearCart = useCallback(() => updateCart(() => []), [updateCart]);
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);

@@ -65,7 +65,7 @@ export default function DatabaseCatalog() {
     <View style={s.summary}>
       <Text style={s.title}>Katalog Database</Text>
       <Text style={s.total}>{total === null ? '—' : total.toLocaleString('id-ID')}</Text>
-      <Text style={s.muted}>Total produk dummy di Supabase • {PAGE_SIZE} per halaman</Text>
+      <Text style={s.muted}>Total produk tersedia di gudang • {PAGE_SIZE} per halaman</Text>
     </View>
     <View style={s.searchRow}>
       <TextInput style={s.input} placeholder="Cari nama produk..." value={draft} onChangeText={setDraft} onSubmitEditing={applySearch} returnKeyType="search" maxLength={100} />

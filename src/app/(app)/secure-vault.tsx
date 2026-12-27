@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { COLORS, styles } from '@/constants/styles';
 
 const DEMO_TOKEN_KEY = 'agrobiostore_demo_secure_token';
-const DEMO_TOKEN_VALUE = 'AGROBIOSTORE-DEMO-TOKEN-MODUL4';
+const DEMO_TOKEN_VALUE = 'AGROBIOSTORE-KEY-TERENKRIPSI-2026';
 
 export default function SecureVaultScreen() {
   const [storedToken, setStoredToken] = useState<string | null>(null);
@@ -15,20 +15,20 @@ export default function SecureVaultScreen() {
     setLoading(true);
     try {
       const available = await SecureStore.isAvailableAsync();
-      if (!available) throw new Error('SecureStore tersedia pada perangkat Android/iOS. Jalankan demo melalui Expo Go di HP.');
+      if (!available) throw new Error('Penyimpanan terenkripsi hanya tersedia pada perangkat Android dan iOS.');
 
       if (action === 'save') {
         await SecureStore.setItemAsync(DEMO_TOKEN_KEY, DEMO_TOKEN_VALUE);
-        setStatus('Token demo berhasil disimpan ke penyimpanan terenkripsi perangkat.');
+        setStatus('Token keamanan berhasil disimpan ke penyimpanan terenkripsi perangkat.');
         setStoredToken(DEMO_TOKEN_VALUE);
       } else if (action === 'load') {
         const token = await SecureStore.getItemAsync(DEMO_TOKEN_KEY);
         setStoredToken(token);
-        setStatus(token ? 'Token berhasil dibaca dari SecureStore.' : 'Belum ada token tersimpan pada key demo.');
+        setStatus(token ? 'Token berhasil dibaca dari penyimpanan terenkripsi.' : 'Belum ada token yang tersimpan.');
       } else {
         await SecureStore.deleteItemAsync(DEMO_TOKEN_KEY);
         setStoredToken(null);
-        setStatus('Token demo berhasil dihapus dari SecureStore.');
+        setStatus('Token berhasil dihapus dari penyimpanan terenkripsi.');
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Operasi SecureStore gagal.';
@@ -51,15 +51,15 @@ export default function SecureVaultScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.pageTitle}>Encrypted Secure Vault</Text>
-      <Text style={styles.muted}>Demo Codelab 1: menyimpan, membaca, dan menghapus token menggunakan Expo SecureStore.</Text>
+      <Text style={styles.pageTitle}>Penyimpanan Aman</Text>
+      <Text style={styles.muted}>Simpan, baca, dan hapus kredensial lokal secara terenkripsi langsung di perangkat.</Text>
 
       <View style={styles.panel}>
         <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>Status penyimpanan</Text>
         <Text style={[styles.muted, { marginTop: 7 }]}>{status}</Text>
         {loading ? <ActivityIndicator color={COLORS.green} style={{ marginTop: 12 }} /> : null}
         <View style={styles.divider} />
-        <Text style={{ color: COLORS.text, fontWeight: '700', marginBottom: 6 }}>Isi token demo</Text>
+        <Text style={{ color: COLORS.text, fontWeight: '700', marginBottom: 6 }}>Token tersimpan</Text>
         <Text style={{ color: storedToken ? COLORS.greenDark : COLORS.muted, fontSize: 12 }}>
           {storedToken ?? 'Belum dibaca / token belum tersedia'}
         </Text>
@@ -74,7 +74,7 @@ export default function SecureVaultScreen() {
       <View style={styles.panel}>
         <Text style={{ color: COLORS.text, fontWeight: '800', marginBottom: 6 }}>Catatan keamanan</Text>
         <Text style={styles.muted}>
-          Token ini hanya token dummy untuk demonstrasi. Sesi autentikasi Supabase disimpan melalui adapter SecureStore pada file src/lib/supabase.ts dengan key yang dikelola SDK, sehingga demo ini tidak menimpa sesi login.
+          Data ini disimpan di penyimpanan terenkripsi perangkat secara terpisah, sehingga tidak mengganggu sesi masuk akun Anda.
         </Text>
       </View>
     </ScrollView>

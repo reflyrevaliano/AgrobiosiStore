@@ -9,6 +9,13 @@ export const PRODUCTS: Product[] = [
   { id: 'benih-cabai', name: 'Benih Cabai', category: 'Benih', price: 15000, unit: '1 sachet', description: 'Benih cabai untuk kebutuhan budidaya skala rumah tangga maupun kebun.', icon: '🌶️', stock: 50 },
   { id: 'pupuk-npk', name: 'Pupuk NPK', category: 'Pupuk', price: 39000, unit: '1 kg', description: 'Pupuk majemuk untuk membantu memenuhi kebutuhan unsur hara tanaman. Ikuti dosis sesuai label.', icon: '🪴', stock: 30 },
   { id: 'sensor-tanah', name: 'Alat Ukur Kelembapan Tanah', category: 'Biosistem', price: 56000, unit: '1 unit', description: 'Alat sederhana untuk membantu memeriksa kelembapan tanah sebelum penyiraman.', icon: '🌡️', stock: 9 },
+  { id: 'benih-jagung-hibrida', name: 'Benih Jagung Hibrida', category: 'Benih', price: 52000, unit: '1 kg', description: 'Benih jagung hibrida berdaya kecambah tinggi dengan tongkol padat dan toleransi baik terhadap perubahan cuaca.', icon: '🌽', stock: 22 },
+  { id: 'benih-tomat-ceri', name: 'Benih Tomat Ceri', category: 'Benih', price: 21000, unit: '1 sachet', description: 'Benih tomat ceri manis untuk budidaya polybag maupun lahan terbuka, cocok untuk panen bertahap.', icon: '🍅', stock: 38 },
+  { id: 'pupuk-hayati-cair', name: 'Pupuk Hayati Cair', category: 'Pupuk', price: 48000, unit: '1 liter', description: 'Konsentrat mikroba menguntungkan untuk merangsang akar, menyuburkan media tanam, dan efisiensi serapan hara.', icon: '🧪', stock: 19 },
+  { id: 'dolomit-kapur', name: 'Kapur Dolomit Pertanian', category: 'Pupuk', price: 32000, unit: '5 kg', description: 'Pembenah tanah untuk membantu menaikkan pH tanah masam sekaligus menambah unsur kalsium dan magnesium.', icon: '🪨', stock: 28 },
+  { id: 'mulsa-plastik', name: 'Mulsa Plastik Hitam Perak', category: 'Alat', price: 95000, unit: '1 roll', description: 'Penutup bedengan untuk menekan pertumbuhan gulma, menjaga kelembapan tanah, dan memantulkan cahaya ke daun.', icon: '🧰', stock: 14 },
+  { id: 'gunting-pangkas', name: 'Gunting Pangkas Baja', category: 'Alat', price: 64000, unit: '1 unit', description: 'Gunting kebun berbilah baja tajam dengan pegangan antiselip untuk pemangkasan ranting dan panen buah.', icon: '✂️', stock: 16 },
+  { id: 'kit-ph-tanah', name: 'Kit Uji pH & EC Tanah', category: 'Biosistem', price: 115000, unit: '1 set', description: 'Perlengkapan pengujian cepat tingkat keasaman (pH) dan konduktivitas larutan nutrisi untuk pertanian presisi.', icon: '🔬', stock: 11 },
 ];
 
 export const formatRupiah = (value: number): string =>

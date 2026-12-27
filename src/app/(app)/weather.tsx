@@ -91,7 +91,7 @@ export default function WeatherScreen() {
           </Text>
           <View style={styles.panel}>
             <Text style={{ color: COLORS.text, fontWeight: '800', marginBottom: 5 }}>Sumber data</Text>
-            <Text style={styles.muted}>Open-Meteo Forecast API · Data diambil langsung dari internet, bukan data yang ditulis tetap (hardcoded) di aplikasi.</Text>
+            <Text style={styles.muted}>Data prakiraan cuaca terkini bersumber dari Open-Meteo Forecast API.</Text>
             <Text style={[styles.muted, { fontSize: 11, marginTop: 8 }]}>Informasi cuaca ini bersifat umum dan bukan pengganti pengamatan langsung di lahan.</Text>
           </View>
         </>

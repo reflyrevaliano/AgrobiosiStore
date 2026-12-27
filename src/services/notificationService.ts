@@ -16,7 +16,7 @@ export async function ensureNotificationChannelAndPermission(): Promise<{
   if (Platform.OS === 'web') {
     return {
       granted: false,
-      reason: 'Notifikasi perangkat hanya berjalan di Android/iOS melalui Expo Go.',
+      reason: 'Notifikasi perangkat hanya berjalan di Android atau iOS melalui Expo Go.',
     };
   }
 
@@ -49,7 +49,7 @@ export async function ensureNotificationChannelAndPermission(): Promise<{
   if (finalStatus !== 'granted') {
     return {
       granted: false,
-      reason: 'Izin notifikasi ditolak. Aktifkan izin notifikasi di pengaturan perangkat.',
+      reason: 'Izin notifikasi ditolak. Aktifkan izin notifikasi di pengaturan HP.',
     };
   }
 
@@ -60,19 +60,17 @@ export async function registerForPushNotificationsAsync(): Promise<PushRegistrat
   if (Platform.OS === 'web') {
     return {
       token: null,
-      errorReason: 'Push token jarak jauh hanya tersedia pada perangkat fisik Android/iOS.',
+      errorReason: 'Push token hanya tersedia di perangkat fisik Android atau iOS.',
     };
   }
 
-  // STEP 1: Validasi perangkat fisik (emulator tidak memiliki hardware push token).
   if (!Device.isDevice) {
     return {
       token: null,
-      errorReason: 'Harus menggunakan perangkat fisik Android/iOS. Emulator tidak dapat menghasilkan ExponentPushToken.',
+      errorReason: 'Gunakan HP fisik Android/iOS karena emulator tidak mendukung push token.',
     };
   }
 
-  // STEP 2 & 3: Konfigurasi saluran Android & permintaan izin.
   const permission = await ensureNotificationChannelAndPermission();
   if (!permission.granted) {
     return {
@@ -81,7 +79,6 @@ export async function registerForPushNotificationsAsync(): Promise<PushRegistrat
     };
   }
 
-  // STEP 4: Ambil ExponentPushToken unik menggunakan projectId EAS.
   try {
     const projectId =
       Constants?.expoConfig?.extra?.eas?.projectId ??
@@ -97,7 +94,7 @@ export async function registerForPushNotificationsAsync(): Promise<PushRegistrat
     if (rawMessage.includes('projectId')) {
       return {
         token: null,
-        errorReason: 'Project ID EAS belum terhubung pada app.json. Jalankan `npx.cmd eas-cli init` di folder DEMO06 lalu muat ulang Expo.',
+        errorReason: 'Project ID EAS belum terhubung. Jalankan `npx.cmd eas-cli init` lalu restart Expo.',
       };
     }
     return { token: null, errorReason: rawMessage };
@@ -126,6 +123,13 @@ export async function scheduleDelayedAgroNotification(
   seconds: number,
   data: Record<string, unknown> = {}
 ): Promise<string> {
+  const trigger: Notifications.TimeIntervalTriggerInput = {
+    type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+    seconds,
+    repeats: false,
+    ...(Platform.OS === 'android' ? { channelId: AGRO_NOTIFICATION_CHANNEL_ID } : {}),
+  };
+
   return Notifications.scheduleNotificationAsync({
     content: {
       title,
@@ -133,12 +137,7 @@ export async function scheduleDelayedAgroNotification(
       sound: true,
       data,
     },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds,
-      repeats: false,
-      channelId: Platform.OS === 'android' ? AGRO_NOTIFICATION_CHANNEL_ID : undefined,
-    },
+    trigger,
   });
 }
 
@@ -146,8 +145,15 @@ export async function scheduleDailyGardenReminder(
   hour: number,
   minute: number,
   title = 'Pengingat Perawatan Kebun 🌿',
-  body = 'Waktunya cek kelembapan tanah, stok pupuk, dan prakiraan cuaca di AgrobioStore!'
+  body = 'Waktunya cek kelembapan tanah, stok pupuk, dan prakiraan cuaca di AgrobioStore.'
 ): Promise<string> {
+  const trigger: Notifications.DailyTriggerInput = {
+    type: Notifications.SchedulableTriggerInputTypes.DAILY,
+    hour,
+    minute,
+    ...(Platform.OS === 'android' ? { channelId: AGRO_NOTIFICATION_CHANNEL_ID } : {}),
+  };
+
   return Notifications.scheduleNotificationAsync({
     content: {
       title,
@@ -155,12 +161,7 @@ export async function scheduleDailyGardenReminder(
       sound: true,
       data: { screen: '/weather', reminderType: 'daily-care' },
     },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour,
-      minute,
-      channelId: Platform.OS === 'android' ? AGRO_NOTIFICATION_CHANNEL_ID : undefined,
-    },
+    trigger,
   });
 }
 
@@ -168,6 +169,10 @@ export async function cancelSpecificScheduledNotification(
   notificationId: string
 ): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(notificationId);
+}
+
+export async function cancelAllScheduledNotifications(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
 }
 
 export async function listActiveScheduledNotifications(): Promise<ScheduledNotificationItem[]> {

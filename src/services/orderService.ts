@@ -71,3 +71,42 @@ export async function deleteMyOrder(orderId: string, userId: string): Promise<vo
 
   if (error) throw error;
 }
+
+// --- KHUSUS ADMIN (dibatasi policy RLS is_admin() di database Supabase) ---
+
+export async function getAllOrdersForAdmin(): Promise<OrderRecord[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('orders')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []) as OrderRecord[];
+}
+
+export async function updateOrderStatusAsAdmin(
+  orderId: string,
+  status: OrderStatus,
+): Promise<OrderRecord> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('orders')
+    .update({ status })
+    .eq('id', orderId)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return data as OrderRecord;
+}
+
+export async function deleteOrderAsAdmin(orderId: string): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client
+    .from('orders')
+    .delete()
+    .eq('id', orderId);
+
+  if (error) throw error;
+}
