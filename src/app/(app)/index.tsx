@@ -4,13 +4,14 @@ import {
   Text, TextInput, View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { PRODUCTS, formatRupiah } from '@/constants/products';
+import { formatRupiah } from '@/constants/products';
 import { COLORS, styles } from '@/constants/styles';
 import { ProductCategory } from '@/types/product';
 import type { OrderRecord } from '@/types/order';
 import type { MissionRecord, MissionStatus } from '@/types/mission';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
+import { useInventory } from '@/context/InventoryContext';
 import { getMyOrders, updateMyOrderStatus, deleteMyOrder } from '@/services/orderService';
 import { getMyMissions, createMission, updateMyMissionStatus, deleteMyMission } from '@/services/missionService';
 import { triggerLightHaptic, triggerSuccessHaptic } from '@/services/deviceFeedbackService';
@@ -27,7 +28,8 @@ export default function HomeScreen() {
   const catalogY = useRef<number>(0);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'Semua' | ProductCategory>('Semua');
-  const [visibleProducts, setVisibleProducts] = useState(PRODUCTS);
+  const { products } = useInventory();
+  const [visibleProducts, setVisibleProducts] = useState(products);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [missions, setMissions] = useState<MissionRecord[]>([]);
   const [missionTitle, setMissionTitle] = useState('');
@@ -40,17 +42,17 @@ export default function HomeScreen() {
   const [ordersError, setOrdersError] = useState('');
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const { totalItems, addItem } = useCart();
-  const { user, signOut } = useAuth();
+  const { user, isAdmin, signOut } = useAuth();
 
   useEffect(() => {
     const keyword = search.trim().toLowerCase();
-    const filtered = PRODUCTS.filter(product => {
+    const filtered = products.filter(product => {
       const matchesSearch = product.name.toLowerCase().includes(keyword) || product.category.toLowerCase().includes(keyword);
       const matchesCategory = category === 'Semua' || product.category === category;
       return matchesSearch && matchesCategory;
     });
     setVisibleProducts(filtered);
-  }, [search, category]);
+  }, [products, search, category]);
 
   const availableCount = useMemo(() => visibleProducts.reduce((sum, product) => sum + product.stock, 0), [visibleProducts]);
 
@@ -103,11 +105,17 @@ export default function HomeScreen() {
   const openProduct = (id: string) => router.push({ pathname: '/products/[id]', params: { id } });
 
   const addQuickly = (id: string) => {
-    const product = PRODUCTS.find(item => item.id === id);
+    const product = products.find(item => item.id === id);
     if (!product) return;
+    if (product.stock <= 0) {
+      if (Platform.OS === 'web') window.alert(`${product.name} sedang habis.`);
+      else Alert.alert('Stok habis', `${product.name} sedang tidak tersedia.`);
+      return;
+    }
     addItem(product);
     void triggerSuccessHaptic();
-    Alert.alert('Berhasil ditambahkan', `${product.name} masuk ke keranjang.`);
+    if (Platform.OS === 'web') window.alert(`${product.name} masuk ke keranjang.`);
+    else Alert.alert('Berhasil ditambahkan', `${product.name} masuk ke keranjang.`);
   };
 
   const handleAddMission = async () => {
@@ -311,6 +319,12 @@ const handleDeleteMission = (mission: MissionRecord) => {
   };
 
   const confirmDeleteOrder = (order: OrderRecord) => {
+    if (Platform.OS === 'web') {
+      if (window.confirm('Hapus pesanan ini dari riwayat Anda?')) {
+        void performDeleteOrder(order);
+      }
+      return;
+    }
     Alert.alert('Hapus pesanan?', 'Pesanan ini akan dihapus dari riwayat Anda.', [
       { text: 'Batal', style: 'cancel' },
       { text: 'Hapus', style: 'destructive', onPress: () => void performDeleteOrder(order) },
@@ -337,10 +351,42 @@ const handleDeleteMission = (mission: MissionRecord) => {
         </Pressable>
       </View>
 
-      <View style={[styles.row, { marginBottom: 14 }]}>
+      <View style={[styles.row, { marginBottom: 14, gap: 8 }]}>
         <Text style={[styles.muted, { flex: 1 }]} numberOfLines={1}>Login sebagai: {accountName}</Text>
+        <View style={[
+          styles.badgePill,
+          isAdmin ? { backgroundColor: COLORS.goldLight, borderWidth: 1, borderColor: '#F3DFBA' } : null,
+        ]}>
+          <Text style={[styles.badgePillText, isAdmin ? { color: '#8B571E' } : null]}>
+            {isAdmin ? '🛡️ ADMIN' : '👤 USER'}
+          </Text>
+        </View>
         <Pressable onPress={handleSignOut}><Text style={{ color: COLORS.red, fontWeight: '800', fontSize: 12 }}>Keluar</Text></Pressable>
       </View>
+
+      {isAdmin ? (
+        <View style={[styles.panel, { marginTop: 0, marginBottom: 16, backgroundColor: '#1E2D24', borderColor: '#1E2D24' }]}>
+          <View style={styles.row}>
+            <Text style={{ color: '#F5D29A', fontSize: 11, fontWeight: '800', letterSpacing: 0.7 }}>KUASA EKSKLUSIF ADMIN</Text>
+            <View style={{ backgroundColor: 'rgba(217,138,43,0.22)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
+              <Text style={{ color: '#F5D29A', fontSize: 10, fontWeight: '800' }}>AKSES PENUH</Text>
+            </View>
+          </View>
+          <Text style={{ color: COLORS.white, fontSize: 17, fontWeight: '800', marginTop: 7 }}>Panel Kontrol Admin</Text>
+          <Text style={{ color: '#D7E3DC', fontSize: 12, lineHeight: 18, marginTop: 4 }}>
+            Kelola seluruh pesanan, ubah status proses/selesai, atur stok & tambah produk, serta kirim pengumuman broadcast.
+          </Text>
+          <Pressable
+            onPress={() => {
+              void triggerLightHaptic();
+              router.push('/admin-panel');
+            }}
+            style={{ backgroundColor: '#D98A2B', borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginTop: 12 }}
+          >
+            <Text style={{ color: COLORS.white, fontWeight: '800', fontSize: 13 }}>Buka Panel Kontrol Admin</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <Pressable onPress={() => router.push('/secure-vault')} style={[styles.secondaryButton, { marginTop: 0, marginBottom: 18 }]}>
         <Text style={styles.secondaryButtonText}>🔐 Penyimpanan Aman Perangkat</Text>
@@ -453,7 +499,14 @@ const handleDeleteMission = (mission: MissionRecord) => {
       <View style={styles.panel}>
         <View style={styles.row}>
           <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800' }}>Pesanan Saya</Text>
-          <Pressable onPress={() => void refreshAll()}><Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 12 }}>Muat ulang</Text></Pressable>
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+            {isAdmin ? (
+              <Pressable onPress={() => router.push('/admin-panel')}>
+                <Text style={{ color: '#8B571E', fontWeight: '800', fontSize: 12 }}>Kelola semua →</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => void refreshAll()}><Text style={{ color: COLORS.green, fontWeight: '800', fontSize: 12 }}>Muat ulang</Text></Pressable>
+          </View>
         </View>
         <Text style={[styles.muted, { marginTop: 5 }]}>Riwayat pesanan tersimpan aman sesuai akun yang sedang masuk. Tarik layar ke bawah untuk memperbarui.</Text>
 
@@ -488,11 +541,11 @@ const handleDeleteMission = (mission: MissionRecord) => {
               <View style={{ flexDirection: 'row', gap: 9, marginTop: 10 }}>
                 {order.status !== 'Dibatalkan' ? (
                   <Pressable disabled={busyOrderId === order.id} onPress={() => void handleCancelOrder(order)} style={{ backgroundColor: '#FFF3E4', borderRadius: 9, paddingVertical: 9, paddingHorizontal: 11 }}>
-                    <Text style={{ color: '#8B571E', fontWeight: '800', fontSize: 11 }}>{busyOrderId === order.id ? 'Memproses...' : 'Batalkan (UPDATE)'}</Text>
+                    <Text style={{ color: '#8B571E', fontWeight: '800', fontSize: 11 }}>{busyOrderId === order.id ? 'Memproses...' : 'Batalkan'}</Text>
                   </Pressable>
                 ) : null}
                 <Pressable disabled={busyOrderId === order.id} onPress={() => confirmDeleteOrder(order)} style={{ backgroundColor: '#FFF0EE', borderRadius: 9, paddingVertical: 9, paddingHorizontal: 11 }}>
-                  <Text style={{ color: COLORS.red, fontWeight: '800', fontSize: 11 }}>Hapus (DELETE)</Text>
+                  <Text style={{ color: COLORS.red, fontWeight: '800', fontSize: 11 }}>Hapus</Text>
                 </Pressable>
               </View>
             </View>
@@ -603,7 +656,15 @@ const handleDeleteMission = (mission: MissionRecord) => {
                 <Text style={styles.productUnit}>{product.unit} · Stok {product.stock}</Text>
                 <Text style={styles.productPrice}>{formatRupiah(product.price)}</Text>
               </Pressable>
-              <Pressable onPress={() => addQuickly(product.id)} style={styles.smallButton}><Text style={styles.smallButtonText}>+ Keranjang</Text></Pressable>
+              <Pressable
+                disabled={product.stock <= 0}
+                onPress={() => addQuickly(product.id)}
+                style={[styles.smallButton, product.stock <= 0 && { opacity: 0.45 }]}
+              >
+                <Text style={styles.smallButtonText}>
+                  {product.stock <= 0 ? 'Stok Habis' : '+ Keranjang'}
+                </Text>
+              </Pressable>
               <Pressable onPress={() => openProduct(product.id)} style={{ paddingVertical: 8, alignItems: 'center' }}><Text style={{ color: COLORS.green, fontSize: 11, fontWeight: '700' }}>Lihat detail</Text></Pressable>
             </View>
           ))}

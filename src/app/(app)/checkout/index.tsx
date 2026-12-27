@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { formatRupiah } from '@/constants/products';
 import { COLORS, styles } from '@/constants/styles';
@@ -12,27 +12,45 @@ import {
   scheduleDelayedAgroNotification,
 } from '@/services/notificationService';
 
+// Nilai database wajib cocok dengan constraint schema.sql: ('Transfer bank', 'COD (simulasi)').
+const PAYMENT_OPTIONS: Array<{ value: 'Transfer bank' | 'COD (simulasi)'; label: string }> = [
+  { value: 'Transfer bank', label: 'Transfer bank' },
+  { value: 'COD (simulasi)', label: 'Bayar di Tempat (COD)' },
+];
+
 export default function CheckoutScreen() {
   const { items, totalPrice, totalItems, clearCart, savedFieldAddress } = useCart();
   const { user } = useAuth();
   const [buyerName, setBuyerName] = useState(String(user?.user_metadata?.callsign ?? ''));
   const [address, setAddress] = useState(savedFieldAddress);
-  const [paymentMethod, setPaymentMethod] = useState<'Transfer bank' | 'Bayar di Tempat (COD)'>('Transfer bank');
+  const lastAppliedGpsRef = useRef(savedFieldAddress);
+  const [paymentMethod, setPaymentMethod] = useState<'Transfer bank' | 'COD (simulasi)'>('Transfer bank');
   const [submitting, setSubmitting] = useState(false);
 
+  // Isi otomatis hanya saat koordinat GPS baru dipilih, agar tidak menimpa ketikan manual user.
   useEffect(() => {
-    if (savedFieldAddress && !address.trim()) {
+    if (savedFieldAddress && savedFieldAddress !== lastAppliedGpsRef.current) {
+      lastAppliedGpsRef.current = savedFieldAddress;
       setAddress(savedFieldAddress);
     }
-  }, [savedFieldAddress, address]);
+  }, [savedFieldAddress]);
+
+  const showNotice = (title: string, message: string, onOk?: () => void) => {
+    if (Platform.OS === 'web') {
+      window.alert(`${title}\n\n${message}`);
+      onOk?.();
+      return;
+    }
+    Alert.alert(title, message, onOk ? [{ text: 'OK', onPress: onOk }] : undefined);
+  };
 
   const submitOrder = async () => {
     if (!buyerName.trim() || !address.trim()) {
-      Alert.alert('Data belum lengkap', 'Isi nama penerima dan alamat terlebih dahulu.');
+      showNotice('Data belum lengkap', 'Isi nama penerima dan alamat terlebih dahulu.');
       return;
     }
     if (!user) {
-      Alert.alert('Sesi tidak ditemukan', 'Silakan login kembali sebelum membuat pesanan.');
+      showNotice('Sesi tidak ditemukan', 'Silakan login kembali sebelum membuat pesanan.');
       return;
     }
     if (submitting) return;
@@ -68,21 +86,18 @@ export default function CheckoutScreen() {
         console.warn('Pengingat pesanan gagal dijadwalkan:', notifError);
       }
       await triggerSuccessHaptic();
-      Alert.alert(
+      showNotice(
         'Pesanan tersimpan',
         `Pesanan #${order.id.slice(0, 8).toUpperCase()} berhasil disimpan ke database cloud.`,
-        [{
-          text: 'Lihat pesanan',
-          onPress: () => {
-            clearCart();
-            router.replace('/');
-          },
-        }],
+        () => {
+          clearCart();
+          router.replace('/');
+        }
       );
     } catch (requestError: unknown) {
-      Alert.alert(
+      showNotice(
         'Pesanan gagal disimpan',
-        requestError instanceof Error ? requestError.message : 'Periksa koneksi Supabase dan coba lagi.',
+        requestError instanceof Error ? requestError.message : 'Periksa koneksi Supabase dan coba lagi.'
       );
     } finally {
       setSubmitting(false);
@@ -121,10 +136,10 @@ export default function CheckoutScreen() {
         </View>
         <TextInput value={address} onChangeText={setAddress} placeholder="Desa/kecamatan/kota" placeholderTextColor="#87938A" multiline numberOfLines={3} textAlignVertical="top" style={[styles.search, { minHeight: 85 }]} />
         <Text style={{ color: COLORS.text, fontWeight: '800', marginBottom: 8 }}>Metode pembayaran</Text>
-        {(['Transfer bank', 'Bayar di Tempat (COD)'] as const).map(method => (
-          <Pressable key={method} onPress={() => setPaymentMethod(method)} style={[styles.row, { padding: 12, borderRadius: 11, borderWidth: 1, borderColor: paymentMethod === method ? COLORS.green : COLORS.border, marginBottom: 8, backgroundColor: paymentMethod === method ? '#F0F7F1' : COLORS.white }]}>
-            <Text style={{ color: COLORS.text }}>{method}</Text>
-            <Text style={{ color: COLORS.green, fontWeight: '800' }}>{paymentMethod === method ? '●' : '○'}</Text>
+        {PAYMENT_OPTIONS.map(option => (
+          <Pressable key={option.value} onPress={() => setPaymentMethod(option.value)} style={[styles.row, { padding: 12, borderRadius: 11, borderWidth: 1, borderColor: paymentMethod === option.value ? COLORS.green : COLORS.border, marginBottom: 8, backgroundColor: paymentMethod === option.value ? '#F0F7F1' : COLORS.white }]}>
+            <Text style={{ color: COLORS.text }}>{option.label}</Text>
+            <Text style={{ color: COLORS.green, fontWeight: '800' }}>{paymentMethod === option.value ? '●' : '○'}</Text>
           </Pressable>
         ))}
       </View>

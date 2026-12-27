@@ -1,32 +1,79 @@
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as Network from 'expo-network';
 import type { NetworkDiagnostics } from '@/types/device';
 
-export async function triggerLightHaptic(): Promise<void> {
-  if (Platform.OS === 'web') return;
+const HAPTICS_PREF_KEY = '@agrobiostore/haptics_enabled_v1';
+
+let hapticsEnabledCache = true;
+let preferenceLoaded = false;
+
+export function isHapticsSupportedPlatform(): boolean {
+  return Platform.OS === 'android' || Platform.OS === 'ios';
+}
+
+export function getHapticsEnabled(): boolean {
+  return hapticsEnabledCache;
+}
+
+export async function loadHapticsPreference(): Promise<boolean> {
+  if (preferenceLoaded) return hapticsEnabledCache;
+  try {
+    const raw = await AsyncStorage.getItem(HAPTICS_PREF_KEY);
+    if (raw === '0') hapticsEnabledCache = false;
+    else if (raw === '1') hapticsEnabledCache = true;
+  } catch {
+    // Gunakan default true bila pembacaan gagal.
+  } finally {
+    preferenceLoaded = true;
+  }
+  return hapticsEnabledCache;
+}
+
+export async function setHapticsEnabled(enabled: boolean): Promise<void> {
+  hapticsEnabledCache = enabled;
+  preferenceLoaded = true;
+  try {
+    await AsyncStorage.setItem(HAPTICS_PREF_KEY, enabled ? '1' : '0');
+  } catch (error) {
+    console.warn('Gagal menyimpan preferensi getar taktil:', error);
+  }
+}
+
+export async function triggerLightHaptic(force = false): Promise<boolean> {
+  if (!isHapticsSupportedPlatform()) return false;
+  if (!preferenceLoaded) await loadHapticsPreference();
+  if (!force && !hapticsEnabledCache) return false;
   try {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    return true;
   } catch {
-    // Abaikan jika perangkat tidak mendukung getar.
+    return false;
   }
 }
 
-export async function triggerSuccessHaptic(): Promise<void> {
-  if (Platform.OS === 'web') return;
+export async function triggerSuccessHaptic(force = false): Promise<boolean> {
+  if (!isHapticsSupportedPlatform()) return false;
+  if (!preferenceLoaded) await loadHapticsPreference();
+  if (!force && !hapticsEnabledCache) return false;
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    return true;
   } catch {
-    // Abaikan jika perangkat tidak mendukung getar.
+    return false;
   }
 }
 
-export async function triggerWarningHaptic(): Promise<void> {
-  if (Platform.OS === 'web') return;
+export async function triggerWarningHaptic(force = false): Promise<boolean> {
+  if (!isHapticsSupportedPlatform()) return false;
+  if (!preferenceLoaded) await loadHapticsPreference();
+  if (!force && !hapticsEnabledCache) return false;
   try {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    return true;
   } catch {
-    // Abaikan jika perangkat tidak mendukung getar.
+    return false;
   }
 }
 

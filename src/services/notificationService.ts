@@ -171,6 +171,10 @@ export async function cancelSpecificScheduledNotification(
   await Notifications.cancelScheduledNotificationAsync(notificationId);
 }
 
+export async function cancelAllScheduledNotifications(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
+}
+
 export async function listActiveScheduledNotifications(): Promise<ScheduledNotificationItem[]> {
   if (Platform.OS === 'web') return [];
   const items = await Notifications.getAllScheduledNotificationsAsync();

@@ -1,14 +1,3 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 import { COLORS, styles } from '@/constants/styles';
 import { useNotificationCenter } from '@/context/NotificationContext';
 import {
@@ -17,6 +6,7 @@ import {
   triggerWarningHaptic,
 } from '@/services/deviceFeedbackService';
 import {
+  cancelAllScheduledNotifications,
   cancelSpecificScheduledNotification,
   ensureNotificationChannelAndPermission,
   listActiveScheduledNotifications,
@@ -26,9 +16,21 @@ import {
   triggerInstantAgroNotification,
 } from '@/services/notificationService';
 import type { ScheduledNotificationItem } from '@/types/notification';
+import * as Clipboard from 'expo-clipboard';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 const DAILY_PRESETS = [
-  { label: '07:00 Pagi', hour: 7, minute: 0 },
+  { label: '08:40 Pagi', hour: 8, minute: 40 },
   { label: '12:00 Siang', hour: 12, minute: 0 },
   { label: '16:30 Sore', hour: 16, minute: 30 },
 ] as const;
@@ -37,7 +39,7 @@ const SAMPLE_NOTIFICATION_DATA =
   '{"screen": "/weather", "topic": "Prakiraan Cuaca Lahan", "promo": "PANEN20"}';
 
 export default function NotificationCenterScreen() {
-  const { expoPushToken, setExpoPushToken, eventLogs } = useNotificationCenter();
+  const { expoPushToken, setExpoPushToken, eventLogs, clearEventLogs } = useNotificationCenter();
   const [tokenLoading, setTokenLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [tokenError, setTokenError] = useState('');
@@ -45,23 +47,40 @@ export default function NotificationCenterScreen() {
   const [selectedPresetIdx, setSelectedPresetIdx] = useState<number>(0);
   const [lastScheduledId, setLastScheduledId] = useState<string | null>(null);
   const [scheduledList, setScheduledList] = useState<ScheduledNotificationItem[]>([]);
+  // Simpan sementara ID yang baru dibatalkan agar keterlambatan antrean OS tidak menampilkannya ulang.
+  const recentlyCancelledRef = useRef<Map<string, number>>(new Map());
+
+  const filterCancelled = useCallback((items: ScheduledNotificationItem[]) => {
+    const now = Date.now();
+    for (const [id, expiresAt] of recentlyCancelledRef.current.entries()) {
+      if (expiresAt <= now) {
+        recentlyCancelledRef.current.delete(id);
+      }
+    }
+    return items.filter(item => !recentlyCancelledRef.current.has(item.id));
+  }, []);
 
   const refreshScheduleList = useCallback(async (showFeedback = false) => {
     try {
       const items = await listActiveScheduledNotifications();
-      setScheduledList(items);
+      const activeItems = filterCancelled(items);
+      setScheduledList(activeItems);
+      setLastScheduledId(prev =>
+        prev && activeItems.some(item => item.id === prev) ? prev : null
+      );
       if (showFeedback) {
         await triggerLightHaptic();
-        setActionFeedback(`Daftar jadwal diperbarui (${items.length} notifikasi aktif).`);
+        setActionFeedback(`Daftar jadwal diperbarui (${activeItems.length} notifikasi aktif).`);
       }
     } catch (err: unknown) {
       if (showFeedback) {
         const message = err instanceof Error ? err.message : 'Gagal memuat jadwal notifikasi.';
         setActionFeedback(message);
-        Alert.alert('Gagal Memuat Jadwal', message);
+        if (Platform.OS === 'web') window.alert(message);
+        else Alert.alert('Gagal Memuat Jadwal', message);
       }
     }
-  }, []);
+  }, [filterCancelled]);
 
   useEffect(() => {
     void refreshScheduleList(false);
@@ -140,7 +159,7 @@ export default function NotificationCenterScreen() {
       await triggerInstantAgroNotification(
         'Promo Benih Unggul 🌿',
         'Potongan harga benih padi unggul tersedia hari ini. Ketuk untuk membuka detail produk.',
-        { screen: '/products/1', promo: 'PANEN20' }
+        { screen: '/products/benih-padi', promo: 'PANEN20' }
       );
       await triggerSuccessHaptic();
       setActionFeedback('Notifikasi instan telah dikirim. Ketuk notifikasi di atas layar untuk membuka produk.');
@@ -250,23 +269,88 @@ export default function NotificationCenterScreen() {
     if (actionBusy) return;
     await triggerLightHaptic();
     setActionBusy(true);
+
+    // Hapus langsung dari tampilan agar respons instan, lalu verifikasi ulang ke antrean OS.
+    const previousList = scheduledList;
+    recentlyCancelledRef.current.set(id, Date.now() + 15000);
+    setScheduledList(curr => curr.filter(item => item.id !== id));
+    if (lastScheduledId === id) {
+      setLastScheduledId(null);
+    }
+
     try {
       await cancelSpecificScheduledNotification(id);
-      if (lastScheduledId === id) {
-        setLastScheduledId(null);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const osItems = await listActiveScheduledNotifications();
+      if (osItems.some(item => item.id === id)) {
+        // Coba ulang sekali lagi hanya untuk ID tersebut jika OS terlambat memproses penghapusan.
+        await cancelSpecificScheduledNotification(id);
       }
       await refreshScheduleList(false);
       await triggerSuccessHaptic();
-      setActionFeedback(`Jadwal ${id.slice(0, 10)}... berhasil dibatalkan.`);
-      Alert.alert('Jadwal Dibatalkan', 'Notifikasi yang dipilih telah dibatalkan.');
+      const feedback = `Jadwal ${id.slice(0, 10)}... berhasil dibatalkan dan dihapus dari daftar aktif.`;
+      setActionFeedback(feedback);
+      if (Platform.OS === 'web') window.alert(feedback);
+      else Alert.alert('Jadwal Dibatalkan', 'Notifikasi yang dipilih telah dibatalkan.');
     } catch (err: unknown) {
+      recentlyCancelledRef.current.delete(id);
+      setScheduledList(previousList);
       const msg = err instanceof Error ? err.message : 'Gagal membatalkan jadwal notifikasi.';
       await triggerWarningHaptic();
       setActionFeedback(msg);
-      Alert.alert('Pembatalan Gagal', msg);
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Pembatalan Gagal', msg);
     } finally {
       setActionBusy(false);
     }
+  };
+
+  const handleCancelAll = () => {
+    if (actionBusy || scheduledList.length === 0) return;
+    const performCancelAll = async () => {
+      setActionBusy(true);
+      const previousList = scheduledList;
+      const expiry = Date.now() + 15000;
+      previousList.forEach(item => recentlyCancelledRef.current.set(item.id, expiry));
+      setScheduledList([]);
+      setLastScheduledId(null);
+      try {
+        await cancelAllScheduledNotifications();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        await refreshScheduleList(false);
+        await triggerSuccessHaptic();
+        setActionFeedback('Semua jadwal notifikasi aktif berhasil dibersihkan.');
+      } catch (err: unknown) {
+        previousList.forEach(item => recentlyCancelledRef.current.delete(item.id));
+        setScheduledList(previousList);
+        const msg = err instanceof Error ? err.message : 'Gagal membersihkan jadwal.';
+        setActionFeedback(msg);
+        if (Platform.OS === 'web') window.alert(msg);
+        else Alert.alert('Gagal Membersihkan', msg);
+      } finally {
+        setActionBusy(false);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (window.confirm('Semua notifikasi terjadwal akan dihapus. Lanjutkan?')) {
+        void performCancelAll();
+      }
+      return;
+    }
+
+    Alert.alert(
+      'Bersihkan Semua Jadwal?',
+      'Semua notifikasi terjadwal pada Expo Go (termasuk jadwal uji lama) akan dihapus.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus Semua',
+          style: 'destructive',
+          onPress: () => void performCancelAll(),
+        },
+      ]
+    );
   };
 
   return (
@@ -409,15 +493,22 @@ export default function NotificationCenterScreen() {
       <View style={styles.panel}>
         <View style={styles.row}>
           <Text style={localStyles.cardTitle}>🗂️ Jadwal Notifikasi Aktif ({scheduledList.length})</Text>
-          <Pressable onPress={() => void refreshScheduleList(true)}>
-            <Text style={{ color: COLORS.green, fontSize: 12, fontWeight: '800' }}>Muat Ulang</Text>
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+            {scheduledList.length > 1 ? (
+              <Pressable onPress={handleCancelAll} disabled={actionBusy}>
+                <Text style={{ color: COLORS.red, fontSize: 12, fontWeight: '800' }}>Hapus Semua</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => void refreshScheduleList(true)}>
+              <Text style={{ color: COLORS.green, fontSize: 12, fontWeight: '800' }}>Muat Ulang</Text>
+            </Pressable>
+          </View>
         </View>
         <Text style={[styles.muted, { marginTop: 5 }]}>
           Batalkan jadwal tertentu berdasarkan ID tanpa mengganggu pengingat lainnya.
         </Text>
 
-        {lastScheduledId ? (
+        {lastScheduledId && scheduledList.some(item => item.id === lastScheduledId) ? (
           <Pressable
             onPress={() => void handleCancelById(lastScheduledId)}
             disabled={actionBusy}
@@ -450,7 +541,19 @@ export default function NotificationCenterScreen() {
       </View>
 
       <View style={styles.panel}>
-        <Text style={localStyles.cardTitle}>📥 Riwayat Notifikasi Masuk ({eventLogs.length})</Text>
+        <View style={styles.row}>
+          <Text style={localStyles.cardTitle}>📥 Riwayat Notifikasi Masuk ({eventLogs.length})</Text>
+          {eventLogs.length > 0 ? (
+            <Pressable
+              onPress={() => {
+                void triggerLightHaptic();
+                clearEventLogs();
+              }}
+            >
+              <Text style={{ color: COLORS.red, fontSize: 12, fontWeight: '800' }}>Bersihkan</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={[styles.muted, { marginTop: 5 }]}>
           Mencatat notifikasi yang muncul saat aplikasi dibuka maupun saat notifikasi diketuk menuju halaman tujuan.
         </Text>

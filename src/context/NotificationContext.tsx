@@ -6,6 +6,7 @@ interface NotificationContextValue {
   setExpoPushToken: (token: string) => void;
   eventLogs: NotificationLogEntry[];
   recordNotificationEvent: (entry: NotificationLogEntry) => void;
+  clearEventLogs: () => void;
   pendingRoute: string | null;
   setPendingRoute: (route: string | null) => void;
 }
@@ -21,16 +22,21 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     setEventLogs(current => [entry, ...current].slice(0, 8));
   }, []);
 
+  const clearEventLogs = useCallback(() => {
+    setEventLogs([]);
+  }, []);
+
   const value = useMemo<NotificationContextValue>(
     () => ({
       expoPushToken,
       setExpoPushToken,
       eventLogs,
       recordNotificationEvent,
+      clearEventLogs,
       pendingRoute,
       setPendingRoute,
     }),
-    [expoPushToken, eventLogs, recordNotificationEvent, pendingRoute]
+    [expoPushToken, eventLogs, recordNotificationEvent, clearEventLogs, pendingRoute]
   );
 
   return (
