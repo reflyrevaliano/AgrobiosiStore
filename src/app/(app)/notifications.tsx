@@ -358,7 +358,7 @@ export default function NotificationCenterScreen() {
       <View style={styles.row}>
         <Text style={styles.pageTitle}>Pusat Notifikasi</Text>
         <View style={styles.badgePill}>
-          <Text style={styles.badgePillText}>DEMO MODUL 6</Text>
+          <Text style={styles.badgePillText}>LOKAL &amp; PUSH</Text>
         </View>
       </View>
       <Text style={styles.muted}>

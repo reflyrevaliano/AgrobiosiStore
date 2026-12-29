@@ -508,7 +508,7 @@ export default function AdminPanelScreen() {
       <View style={styles.panel}>
         <Text style={localStyles.cardTitle}>📢 Broadcast Notifikasi Resmi</Text>
         <Text style={[styles.muted, { marginTop: 4 }]}>
-          Kirim pengumuman langsung ke sistem notifikasi perangkat (terintegrasi Pusat Notifikasi Modul 6).
+          Kirim pengumuman langsung ke sistem notifikasi perangkat (terintegrasi dengan Pusat Notifikasi).
         </Text>
         <TextInput
           value={broadcastTitle}

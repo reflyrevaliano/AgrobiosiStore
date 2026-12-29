@@ -121,7 +121,7 @@ export default function DeviceHubScreen() {
         <View style={styles.row}>
           <Text style={localStyles.cardTitle}>📡 Status Jaringan Lapangan</Text>
           <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>EXPO-NETWORK</Text>
+            <Text style={styles.badgePillText}>JARINGAN</Text>
           </View>
         </View>
         <Text style={[styles.muted, { marginTop: 6 }]}>

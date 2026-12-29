@@ -210,6 +210,18 @@ const handleDeleteMission = (mission: MissionRecord) => {
 
     try {
       await deleteMyMission(mission.id, user.id);
+      if (missionNotifMap[mission.id]) {
+        try {
+          await cancelSpecificScheduledNotification(missionNotifMap[mission.id]);
+          setMissionNotifMap(prev => {
+            const copy = { ...prev };
+            delete copy[mission.id];
+            return copy;
+          });
+        } catch (notifError) {
+          console.warn('Gagal membatalkan pengingat agenda yang dihapus:', notifError);
+        }
+      }
     } catch (error: unknown) {
       setMissions(previousMissions);
 
@@ -479,7 +491,7 @@ const handleDeleteMission = (mission: MissionRecord) => {
         <View style={styles.row}>
           <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>🔔 Pusat Notifikasi &amp; Push</Text>
           <View style={styles.badgePill}>
-            <Text style={styles.badgePillText}>DEMO MODUL 6</Text>
+            <Text style={styles.badgePillText}>LOKAL &amp; PUSH</Text>
           </View>
         </View>
         <Text style={[styles.muted, { marginTop: 6 }]}>
